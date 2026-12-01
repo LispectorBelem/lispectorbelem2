@@ -8,7 +8,7 @@
   "build": { "command": "npm run build" },
   "assets": { "directory": "./public" },
   "d1_databases": [
-    { "binding": "DB", "database_name": "lispector", "database_id": "COLE-AQUI-O-DATABASE-ID" }
+    { "binding": "DB", "database_name": "lispector", "database_id": "e0f6aaad-7be3-491f-84e4-81cb31d899d7" }
   ],
   "r2_buckets": [
     { "binding": "ARQUIVOS", "bucket_name": "lispector-arquivos" }
