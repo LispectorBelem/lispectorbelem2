@@ -39,7 +39,11 @@
         <% for (const [st, rot] of [['confirmada','Confirmar'],['nao_confirmada','Desconfirmar'],['cancelada','Cancelar'],['realizada','Realizada']]) { if (st === a.status) continue; if (st === 'nao_confirmada' && a.status !== 'confirmada') continue; %>
           <form method="post" action="/adm/aulas/<%= a.id %>/status"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="status" value="<%= st %>"><input type="hidden" name="voltar" value="<%= aqui %>"><button class="btn btn-peq <%= st === 'cancelada' ? 'btn-perigo' : '' %>"><%= rot %></button></form>
         <% } %>
-        <% if (a.relatorio_id) { %><a class="btn btn-peq" href="/relatorios/<%= a.relatorio_id %>">Relatório</a><% } %>
+        <% if (a.status === 'confirmada' || a.status === 'nao_confirmada') { %>
+          <form method="post" action="/adm/aulas/<%= a.id %>/status" onsubmit="return confirm('Registrar cancelamento pelos pais FORA do prazo? Sem atestado, a aula será cobrada.')"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="status" value="cancelada_fora"><input type="hidden" name="voltar" value="<%= aqui %>"><button class="btn btn-peq btn-perigo">Cancelada fora do prazo</button></form>
+        <% } %>
+        <% if (a.status === 'cancelada' && a.fora_prazo) { %><small><%= a.cobranca === 'cobrada' ? 'Fora do prazo: cobrada' : a.cobranca === 'abonada' ? 'Fora do prazo: atestado aceito' : 'Fora do prazo: decidir em Cancelamentos' %></small><% } %>
+        <% if (a.relatorio_id && a.relatorio_situacao === 'enviado') { %><a class="btn btn-peq" href="/relatorios/<%= a.relatorio_id %>">Relatório</a><% } %>
         <details><summary class="btn btn-peq">Remarcar</summary>
           <form method="post" action="/adm/aulas/<%= a.id %>" style="margin-top:6px;min-width:220px">
             <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="voltar" value="<%= aqui %>">

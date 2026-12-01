@@ -169,3 +169,31 @@ tfoot td { font-weight: 700; background: #f8f9fc; }
 .legenda { display: flex; gap: 14px; flex-wrap: wrap; font-size: .85rem; margin-bottom: 10px; }
 .legenda span::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
 .legenda .l-minha::before { background: var(--azul-2); } .legenda .l-ind::before { background: #9ca3af; } .legenda .l-disp::before { background: var(--ok); }
+
+/* Documentos para imprimir (contracheque, extrato) */
+.doc { background: #fff; border: 1px solid var(--borda); border-radius: var(--raio); padding: 24px; }
+.doc-cab { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; border-bottom: 3px solid var(--vermelho); padding-bottom: 12px; margin-bottom: 14px; flex-wrap: wrap; }
+.doc-cab img { height: 56px; }
+.doc-cab .doc-id { text-align: right; font-size: .9rem; color: var(--suave); }
+.doc-cab .doc-id strong { display: block; color: var(--azul); font-size: 1.05rem; }
+.doc-dados { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 6px 20px; margin-bottom: 14px; font-size: .92rem; }
+.doc-total { display: flex; justify-content: flex-end; gap: 24px; flex-wrap: wrap; margin-top: 12px; font-size: 1rem; }
+.doc-total b { color: var(--azul); }
+.assinaturas { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; margin-top: 56px; text-align: center; font-size: .85rem; }
+.assinaturas div { border-top: 1px solid var(--texto); padding-top: 6px; }
+.avisos-fixos { margin-bottom: 16px; }
+.avisos-fixos .aviso { display: flex; justify-content: space-between; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
+.pix { font-size: 1.15rem; font-weight: 700; color: var(--azul); letter-spacing: .02em; }
+.grafico { width: 100%; height: auto; display: block; }
+.grafico .barra-e { fill: #257de0; }
+.grafico .barra-s { fill: #f47230; }
+.grafico text { font-size: 11px; fill: var(--suave); }
+.grafico .grade-linha { stroke: var(--borda); stroke-width: 1; }
+.legenda .e::before { background: #257de0; }
+.legenda .s::before { background: #f47230; }
+.cresce { color: var(--ok); font-weight: 600; }
+.cai { color: var(--vermelho); font-weight: 600; }
+@media print {
+  .doc { border: 0; padding: 0; }
+  body { background: #fff; }
+}

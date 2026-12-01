@@ -123,7 +123,79 @@ CREATE TABLE IF NOT EXISTS config (
   chave TEXT PRIMARY KEY,
   valor TEXT
 );
+
+-- Avisos para um usuário (ex.: correção de CH pelo adm). Fecham só com "Ciente".
+CREATE TABLE IF NOT EXISTS avisos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  titulo TEXT NOT NULL,
+  texto TEXT NOT NULL,
+  criado_em TEXT NOT NULL DEFAULT (datetime('now','-3 hours')),
+  ciente_em TEXT
+);
+
+-- Outras entradas e saídas de dinheiro (além das aulas), lançadas pelo adm
+CREATE TABLE IF NOT EXISTS lancamentos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  tipo TEXT NOT NULL CHECK (tipo IN ('entrada','saida')),
+  data TEXT NOT NULL,
+  descricao TEXT NOT NULL,
+  valor REAL NOT NULL,
+  forma TEXT,
+  criado_em TEXT NOT NULL DEFAULT (datetime('now','-3 hours'))
+);
+
+-- Pedidos do professor para entregar relatório depois do prazo semanal
+CREATE TABLE IF NOT EXISTS liberacoes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  aula_id INTEGER NOT NULL REFERENCES aulas(id) ON DELETE CASCADE,
+  professor_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  motivo TEXT NOT NULL,
+  prazo TEXT NOT NULL,
+  situacao TEXT NOT NULL DEFAULT 'pendente' CHECK (situacao IN ('pendente','aprovada','negada')),
+  resposta TEXT,
+  criado_em TEXT NOT NULL DEFAULT (datetime('now','-3 hours')),
+  decidido_em TEXT
+);
+
+-- Tentativas de login erradas (proteção contra quem tenta adivinhar senhas)
+CREATE TABLE IF NOT EXISTS login_tentativas (
+  chave TEXT PRIMARY KEY,
+  n INTEGER NOT NULL DEFAULT 0,
+  bloqueado_ate INTEGER NOT NULL DEFAULT 0,
+  atualizado INTEGER NOT NULL DEFAULT 0
+);
 `;
+
+// Colunas novas em tabelas que já existem no banco em uso. Cada item roda uma vez só;
+// se a coluna já existir, o erro é ignorado. Os dados antigos são mantidos.
+const MIGRACOES = [
+  // Relatório: 'aula' (aula dada) ou 'falta' (cancelada fora do prazo sem atestado, cobrada)
+  "ALTER TABLE relatorios ADD COLUMN tipo TEXT NOT NULL DEFAULT 'aula'",
+  // 'rascunho' (professor revisando) ou 'enviado' (entregue à coordenação)
+  "ALTER TABLE relatorios ADD COLUMN situacao TEXT NOT NULL DEFAULT 'enviado'",
+  'ALTER TABLE relatorios ADD COLUMN enviado_em TEXT',
+  'ALTER TABLE relatorios ADD COLUMN forma_pagamento TEXT',
+  'ALTER TABLE relatorios ADD COLUMN pago_responsavel_em TEXT',
+  'ALTER TABLE relatorios ADD COLUMN pago_professor_em TEXT',
+  // Cancelamento fora do prazo: cobranca = 'pendente' | 'cobrada' | 'abonada'
+  'ALTER TABLE aulas ADD COLUMN fora_prazo INTEGER NOT NULL DEFAULT 0',
+  'ALTER TABLE aulas ADD COLUMN cobranca TEXT',
+  'ALTER TABLE aulas ADD COLUMN remarcada_de INTEGER',
+  'ALTER TABLE atestados ADD COLUMN aula_id INTEGER',
+  // Trocar a senha desconecta os outros aparelhos
+  'ALTER TABLE users ADD COLUMN sessao_versao INTEGER NOT NULL DEFAULT 0',
+  // Relatório entregue depois do prazo semanal (com liberação da coordenação)
+  'ALTER TABLE relatorios ADD COLUMN atrasado INTEGER NOT NULL DEFAULT 0',
+];
+async function migrar() {
+  const linha = await db.get("SELECT valor FROM config WHERE chave = 'schema_versao'");
+  const feitas = Number(linha && linha.valor) || 0;
+  for (let i = feitas; i < MIGRACOES.length; i++) {
+    try { await db.run(MIGRACOES[i]); } catch (e) { if (!/duplicate column/i.test(String(e && e.message))) throw e; }
+    await db.run("INSERT INTO config (chave, valor) VALUES ('schema_versao', ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor", String(i + 1));
+  }
+}
 
 // Aceita parâmetros posicionais (?, ?) ou um objeto com nomes (@campo)
 function normalizar(sql, params) {
@@ -190,6 +262,9 @@ const defaults = {
   whatsapp_numero: '5591982855057',
   whatsapp_mensagem: 'Olá! Gostaria de entrar em contato com a coordenação da Lispector Belém.',
   texto_solicitacoes: 'Para qualquer solicitação (remarcação, troca de professor, dúvidas sobre pagamento ou outros assuntos), entre em contato com a coordenação pelo WhatsApp.',
+  pagamento_cnpj: '41.047.258/0001-20',
+  pagamento_favorecido: 'LISPECTOR AULAS PARTICULARES',
+  pagamento_texto: 'A coordenação confere e dá baixa no pagamento.',
 };
 
 // Configurações ficam em memória por 1 minuto para não consultar o banco a cada página
@@ -213,6 +288,7 @@ function pronto() {
   if (!preparando) {
     preparando = (async () => {
       await db.exec(SCHEMA);
+      await migrar();
       await db.batch(Object.entries(defaults).map(([k, v]) => ['INSERT OR IGNORE INTO config (chave, valor) VALUES (?, ?)', k, v]));
       // Troca o número antigo do WhatsApp pelo novo, se ainda estiver o antigo
       await db.run("UPDATE config SET valor = ? WHERE chave = 'whatsapp_numero' AND valor = ?", defaults.whatsapp_numero, WHATSAPP_ANTIGO);

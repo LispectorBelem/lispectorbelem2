@@ -1,20 +1,107 @@
 <%- include('../partials/topo', { titulo: 'Financeiro' }) %>
-<h1>Financeiro</h1>
+<div class="cab">
+  <h1>Controle financeiro</h1>
+  <div class="nav-per"><a href="?mes=<%= U.somarMes(mes, -1) %>">‹</a><strong><%= U.fmtMes(mes) %></strong><a href="?mes=<%= U.somarMes(mes, 1) %>">›</a></div>
+</div>
+<div class="grade">
+  <div class="kpi"><b><%= U.fmtMoeda(atual.entradas) %></b><span>Entrou no mês</span></div>
+  <div class="kpi"><b style="color:var(--vermelho)"><%= U.fmtMoeda(atual.saidas) %></b><span>Saiu no mês</span></div>
+  <div class="kpi"><b style="color:<%= atual.saldo >= 0 ? 'var(--ok)' : 'var(--vermelho)' %>"><%= U.fmtMoeda(atual.saldo) %></b><span>Saldo do mês</span></div>
+  <div class="kpi"><b><% if (atual.crescimento === null) { %>–<% } else { %><span class="<%= atual.crescimento >= 0 ? 'cresce' : 'cai' %>"><%= atual.crescimento >= 0 ? '▲' : '▼' %> <%= Math.abs(atual.crescimento * 100).toFixed(0) %>%</span><% } %></b><span>Entradas em relação ao mês anterior</span></div>
+</div>
+<div class="dois">
+  <div class="cartao">
+    <h2 style="margin-top:0">Entradas do mês, por forma</h2>
+    <table>
+      <% for (const [k, rot] of Object.entries(U.FORMAS)) { %><tr><td><%= rot %></td><td class="num"><%= U.fmtMoeda(atual.porForma[k]) %></td></tr><% } %>
+      <tfoot><tr><td>Total que entrou</td><td class="num"><%= U.fmtMoeda(atual.entradas) %></td></tr></tfoot>
+    </table>
+  </div>
+  <div class="cartao">
+    <h2 style="margin-top:0">Saídas do mês</h2>
+    <table>
+      <tr><td>Pagamentos aos professores</td><td class="num"><%= U.fmtMoeda(atual.repasses) %></td></tr>
+      <tr><td>Outras despesas</td><td class="num"><%= U.fmtMoeda(atual.despesas) %></td></tr>
+      <tfoot><tr><td>Total que saiu</td><td class="num"><%= U.fmtMoeda(atual.saidas) %></td></tr></tfoot>
+    </table>
+    <p class="dica">Ainda a receber dos pais: <strong><%= U.fmtMoeda(pendente.receber) %></strong> · Ainda a pagar aos professores: <strong><%= U.fmtMoeda(pendente.pagar) %></strong></p>
+  </div>
+</div>
+
+<div class="cartao">
+  <h2 style="margin-top:0">Crescimento mês a mês (últimos 12 meses)</h2>
+  <% const W = 760; const H = 250; const esq = 64; const base = 210; const topo = 14; const larg = (W - esq - 10) / meses.length;
+     const max = Math.max(1, ...meses.map(x => Math.max(x.entradas, x.saidas)));
+     const passo = Math.pow(10, Math.floor(Math.log10(max))); const teto = Math.ceil(max / passo) * passo;
+     const y = v => base - (v / teto) * (base - topo); const bw = Math.max(8, Math.min(22, larg / 2 - 4)); %>
+  <% if (!meses.some(x => x.entradas || x.saidas)) { %><p class="vazio">Ainda não há entradas nem saídas registradas. O gráfico aparece quando você der baixa nos pagamentos.</p><% } else { %>
+  <div class="legenda"><span class="e">Entradas</span><span class="s">Saídas</span></div>
+  <svg class="grafico" viewBox="0 0 <%= W %> <%= H %>" role="img" aria-label="Entradas e saídas por mês">
+    <% for (let i = 0; i <= 4; i++) { const v = teto * i / 4; %>
+      <line class="grade-linha" x1="<%= esq %>" x2="<%= W - 10 %>" y1="<%= y(v) %>" y2="<%= y(v) %>"></line>
+      <text x="<%= esq - 6 %>" y="<%= y(v) + 4 %>" text-anchor="end"><%= v >= 1000 ? (v / 1000).toLocaleString('pt-BR') + ' mil' : v.toLocaleString('pt-BR') %></text>
+    <% } %>
+    <% meses.forEach((x, i) => { const cx = esq + larg * i + larg / 2; %>
+      <g>
+        <title><%= U.fmtMes(x.m) %> – Entradas: <%= U.fmtMoeda(x.entradas) %> · Saídas: <%= U.fmtMoeda(x.saidas) %></title>
+        <rect x="<%= cx - larg / 2 %>" y="<%= topo %>" width="<%= larg %>" height="<%= base - topo %>" fill="transparent"></rect>
+        <% if (x.entradas > 0) { %><path class="barra-e" d="M<%= cx - bw - 1 %>,<%= base %> V<%= y(x.entradas) + 4 %> q0,-4 4,-4 h<%= bw - 8 %> q4,0 4,4 V<%= base %> Z"></path><% } %>
+        <% if (x.saidas > 0) { %><path class="barra-s" d="M<%= cx + 1 %>,<%= base %> V<%= y(x.saidas) + 4 %> q0,-4 4,-4 h<%= bw - 8 %> q4,0 4,4 V<%= base %> Z"></path><% } %>
+        <text x="<%= cx %>" y="<%= base + 16 %>" text-anchor="middle" <%- x.m === mes ? 'style="font-weight:700;fill:var(--texto)"' : '' %>><%= U.fmtMesCurto(x.m) %></text>
+      </g>
+    <% }) %>
+    <line x1="<%= esq %>" x2="<%= W - 10 %>" y1="<%= base %>" y2="<%= base %>" stroke="var(--suave)"></line>
+  </svg>
+  <% } %>
+  <div class="tabela-wrap"><table>
+    <tr><th>Mês</th><th class="num">Entradas</th><th class="num">Saídas</th><th class="num">Saldo</th><th class="num">Crescimento das entradas</th></tr>
+    <% for (const x of meses.slice().reverse()) { %>
+      <tr><td><a href="?mes=<%= x.m %>"><%= U.fmtMes(x.m) %></a></td><td class="num"><%= U.fmtMoeda(x.entradas) %></td><td class="num"><%= U.fmtMoeda(x.saidas) %></td><td class="num"><%= U.fmtMoeda(x.saldo) %></td>
+        <td class="num"><% if (x.crescimento === null) { %>–<% } else { %><span class="<%= x.crescimento >= 0 ? 'cresce' : 'cai' %>"><%= x.crescimento >= 0 ? '▲' : '▼' %> <%= Math.abs(x.crescimento * 100).toFixed(0) %>%</span><% } %></td></tr>
+    <% } %>
+  </table></div>
+</div>
+
+<div class="cartao">
+  <h2 style="margin-top:0">Outras entradas e saídas do mês</h2>
+  <p class="dica">Os pagamentos das aulas entram aqui sozinhos quando você dá baixa. Use este quadro para o resto (ex.: aluguel, material, outra receita).</p>
+  <form method="post" action="/adm/lancamentos" class="linha" style="align-items:end">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label>Tipo<select name="tipo"><option value="saida">Saída (despesa)</option><option value="entrada">Entrada</option></select></label>
+    <label>Data<input type="date" name="data" value="<%= mes === U.hoje().slice(0,7) ? U.hoje() : mes + '-01' %>" required></label>
+    <label>Descrição<input name="descricao" required></label>
+    <label>Valor (R$)<input name="valor" inputmode="decimal" required placeholder="0,00"></label>
+    <label>Forma (entradas)<select name="forma"><% for (const [k, v] of Object.entries(U.FORMAS)) { %><option value="<%= k %>"><%= v %></option><% } %></select></label>
+    <div style="margin-bottom:12px"><button class="btn btn-pri">Lançar</button></div>
+  </form>
+  <% if (lancamentos.length) { %>
+  <div class="tabela-wrap"><table>
+    <tr><th>Data</th><th>Tipo</th><th>Descrição</th><th class="num">Valor</th><th></th></tr>
+    <% for (const l of lancamentos) { %>
+      <tr><td><%= U.fmtData(l.data) %></td><td><%= l.tipo === 'entrada' ? 'Entrada' + (l.forma ? ' · ' + U.FORMAS[l.forma] : '') : 'Saída' %></td><td><%= l.descricao %></td><td class="num"><%= U.fmtMoeda(l.valor) %></td>
+        <td><%- include('../partials/excluir', { tipo: 'lancamento', id: l.id, aviso: 'Excluir este lançamento?', voltar: '/adm/financeiro?mes=' + mes }) %></td></tr>
+    <% } %>
+  </table></div>
+  <% } %>
+</div>
+
 <div class="dois">
   <div class="cartao"><h2 style="margin-top:0">Responsáveis</h2>
     <% if (!responsaveis.length) { %><p class="vazio">Nada lançado ainda.</p><% } else { %>
-    <div class="tabela-wrap"><table><tr><th>Responsável</th><th class="num">Aulas</th><th class="num">Em aberto</th><th class="num">Pago</th><th></th></tr>
-      <% for (const x of responsaveis) { %><tr><td><%= x.nome %><% if (x.telefone) { %><br><small><%= x.telefone %></small><% } %></td><td class="num"><%= x.n %></td><td class="num"><%= U.fmtMoeda(x.devendo) %></td><td class="num"><%= U.fmtMoeda(x.pago) %></td>
-        <td><% if (x.devendo > 0) { %><form method="post" action="/adm/financeiro/quitar" onsubmit="return confirm('Marcar todas as aulas em aberto de <%= x.nome %> como pagas?')"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="quem" value="responsavel"><input type="hidden" name="id" value="<%= x.id %>"><button class="btn btn-peq">Quitar tudo</button></form><% } %></td></tr><% } %>
+    <div class="tabela-wrap"><table><tr><th>Responsável</th><th class="num">Em aberto</th><th class="num">Pago</th><th></th></tr>
+      <% for (const x of responsaveis) { %><tr><td><%= x.nome %><% if (x.telefone) { %><br><small><%= x.telefone %></small><% } %><br><a href="/adm/extrato/<%= x.id %>" style="font-size:.85rem">Extrato</a></td><td class="num"><%= U.fmtMoeda(x.devendo) %></td><td class="num"><%= U.fmtMoeda(x.pago) %></td>
+        <td><% if (x.devendo > 0) { %><form method="post" action="/adm/financeiro/quitar" onsubmit="return confirm('Dar baixa em todas as aulas em aberto de <%= x.nome %>?')"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="quem" value="responsavel"><input type="hidden" name="id" value="<%= x.id %>"><input type="hidden" name="voltar" value="/adm/financeiro?mes=<%= mes %>">
+          <select name="forma" style="width:auto;padding:2px 4px;font-size:.8rem"><% for (const [k, v] of Object.entries(U.FORMAS)) { %><option value="<%= k %>"><%= v %></option><% } %></select>
+          <button class="btn btn-peq">Baixa em tudo</button></form><% } %></td></tr><% } %>
     </table></div><% } %>
   </div>
   <div class="cartao"><h2 style="margin-top:0">Professores</h2>
     <% if (!professores.length) { %><p class="vazio">Nada lançado ainda.</p><% } else { %>
-    <div class="tabela-wrap"><table><tr><th>Professor</th><th class="num">CH</th><th class="num">A repassar</th><th class="num">Repassado</th><th></th></tr>
-      <% for (const x of professores) { %><tr><td><%= x.nome_completo %></td><td class="num"><%= U.fmtCH(x.ch) %></td><td class="num"><%= U.fmtMoeda(x.a_repassar) %></td><td class="num"><%= U.fmtMoeda(x.repassado) %></td>
-        <td><% if (x.a_repassar > 0) { %><form method="post" action="/adm/financeiro/quitar" onsubmit="return confirm('Marcar todo o saldo de <%= x.nome_completo %> como repassado?')"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="quem" value="professor"><input type="hidden" name="id" value="<%= x.id %>"><button class="btn btn-peq">Repassar tudo</button></form><% } %></td></tr><% } %>
+    <div class="tabela-wrap"><table><tr><th>Professor</th><th class="num">CH</th><th class="num">A pagar</th><th class="num">Pago</th><th></th></tr>
+      <% for (const x of professores) { %><tr><td><%= x.nome_completo %><br><a href="/adm/contracheque/<%= x.id %>?mes=<%= mes %>" style="font-size:.85rem">Contracheque</a></td><td class="num"><%= U.fmtCH(x.ch) %></td><td class="num"><%= U.fmtMoeda(x.a_repassar) %></td><td class="num"><%= U.fmtMoeda(x.repassado) %></td>
+        <td><% if (x.a_repassar > 0) { %><form method="post" action="/adm/financeiro/quitar" onsubmit="return confirm('Marcar todo o saldo de <%= x.nome_completo %> como pago?')"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="quem" value="professor"><input type="hidden" name="id" value="<%= x.id %>"><input type="hidden" name="voltar" value="/adm/financeiro?mes=<%= mes %>"><button class="btn btn-peq">Pagar tudo</button></form><% } %></td></tr><% } %>
     </table></div><% } %>
   </div>
 </div>
-<p class="dica">Para marcar aula por aula, use a página <a href="/adm/relatorios">Relatórios</a>.</p>
+<p class="dica">Para dar baixa aula por aula (escolhendo PIX, cartão ou boleto), use a página <a href="/adm/relatorios">Relatórios</a>.</p>
 <%- include('../partials/rodape') %>

@@ -1,7 +1,7 @@
 // Configuração da Cloudflare Workers (site + banco D1 + arquivos R2).
 // Antes do primeiro deploy, cole o "Database ID" do seu banco D1 em database_id (veja DEPLOY.md).
 {
-  "name": "lispector-belem",
+  "name": "lispectorbelem",
   "main": "src/worker.js",
   "compatibility_date": "2025-11-01",
   "compatibility_flags": ["nodejs_compat"],

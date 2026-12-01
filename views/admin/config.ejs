@@ -6,6 +6,10 @@
   <label>WhatsApp da empresa (com DDI e DDD, só números)<input name="whatsapp_numero" value="<%= cfg.whatsapp_numero %>" placeholder="5591985750140"></label>
   <label>Mensagem pronta do WhatsApp<textarea name="whatsapp_mensagem" rows="3"><%= cfg.whatsapp_mensagem %></textarea></label>
   <label>Texto exibido na página<textarea name="texto_solicitacoes" rows="3"><%= cfg.texto_solicitacoes %></textarea></label>
+  <h2>Página de Pagamentos (responsáveis)</h2>
+  <label>Chave PIX (CNPJ da empresa)<input name="pagamento_cnpj" value="<%= cfg.pagamento_cnpj || '' %>" placeholder="00.000.000/0001-00"></label>
+  <label>Nome do favorecido<input name="pagamento_favorecido" value="<%= cfg.pagamento_favorecido || '' %>"></label>
+  <label>Aviso sobre o comprovante<textarea name="pagamento_texto" rows="3"><%= cfg.pagamento_texto || '' %></textarea></label>
   <button class="btn btn-pri">Salvar</button>
 </form>
 <%- include('../partials/rodape') %>

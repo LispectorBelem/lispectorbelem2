@@ -72,16 +72,162 @@ test('professor não vê aluno, relatório ou saldo de outro professor', async (
   assert.equal((await db.get('SELECT COUNT(*) n FROM relatorios')).n, antes);
 });
 
-test('nome do professor no relatório é sempre o do cadastro', async () => {
+async function novaAula(vinculoId, data, hi, hf, status = 'confirmada') {
+  return (await db.run('INSERT INTO aulas (vinculo_id, data, hora_inicio, hora_fim, status) VALUES (?, ?, ?, ?, ?)', vinculoId, data, hi, hf, status)).lastInsertRowid;
+}
+const vJulia = () => id("SELECT v.id FROM vinculos v JOIN alunos a ON a.id = v.aluno_id JOIN professores p ON p.user_id = v.professor_id WHERE p.nome_completo = 'Adriano de Souza' AND a.nome = 'Júlia Alves'");
+
+test('relatório: nome fixo, revisão antes de enviar, um por aula, sem alterar depois', async () => {
   const adriano = await entrar('adriano');
-  const v = await id("SELECT v.id FROM vinculos v JOIN alunos a ON a.id = v.aluno_id JOIN professores p ON p.user_id = v.professor_id WHERE p.nome_completo = 'Adriano de Souza' AND a.nome = 'Júlia Alves'");
-  const r = await adriano.post('/professor/relatorios/novo', { vinculo_id: v, professor_nome: 'Outro Nome', data: '2026-12-01', hora_inicio: '16:00', hora_fim: '17:30', disciplina: 'Matemática', assunto: 'frações', desenvolvimento: 'x', desempenho: 'y' });
+  const v = await vJulia();
+  const aula = await novaAula(v, '2026-11-30', '16:00', '17:30');
+  const r = await adriano.post('/professor/relatorios/novo', { aula_id: aula, professor_nome: 'Outro Nome', hora_inicio: '16:00', hora_fim: '17:30', valor_responsavel: '1', assunto: 'frações', desenvolvimento: 'x', desempenho: 'y' });
   assert.equal(r.status, 302);
-  const rel = (await db.get('SELECT * FROM relatorios ORDER BY id DESC LIMIT 1'));
+  assert.match(r.headers.get('location'), /\/revisar$/);
+  const rel = (await db.get('SELECT * FROM relatorios WHERE aula_id = ?', aula));
+  assert.equal(rel.situacao, 'rascunho');
   assert.equal(rel.professor_nome, 'Adriano de Souza');
   assert.equal(rel.ch_minutos, 90);
-  assert.equal(rel.valor_responsavel, 90); // 60/h × 1,5h
+  assert.equal(rel.valor_responsavel, 90); // 60/h × 1,5h (vem do vínculo, não do formulário)
   assert.equal(rel.valor_professor, 60);   // 40/h × 1,5h
+  // rascunho não aparece para os pais
+  const pai = await entrar('pai.julia');
+  assert.equal((await pai.req(`/relatorios/${rel.id}`)).status, 404);
+  assert.ok(!(await (await pai.req('/responsavel/pagamentos')).text()).includes('30/11/2026'));
+  // revisa e envia
+  assert.ok((await (await adriano.req(`/professor/relatorios/${rel.id}/revisar`)).text()).includes('revisar o relatório antes de enviar'));
+  assert.equal((await adriano.post(`/professor/relatorios/${rel.id}/enviar`, {})).status, 302);
+  assert.equal((await db.get('SELECT situacao FROM relatorios WHERE id = ?', rel.id)).situacao, 'enviado');
+  assert.equal((await db.get('SELECT status FROM aulas WHERE id = ?', aula)).status, 'realizada');
+  assert.equal((await pai.req(`/relatorios/${rel.id}`)).status, 200);
+  // depois de enviado, o professor não altera e não repete o relatório da mesma aula
+  await adriano.post(`/professor/relatorios/${rel.id}`, { hora_inicio: '16:00', hora_fim: '18:00', assunto: 'z', desenvolvimento: 'z', desempenho: 'z' });
+  assert.equal((await db.get('SELECT ch_minutos FROM relatorios WHERE id = ?', rel.id)).ch_minutos, 90);
+  await adriano.post('/professor/relatorios/novo', { aula_id: aula, hora_inicio: '16:00', hora_fim: '17:30', assunto: 'a', desenvolvimento: 'b', desempenho: 'c' });
+  assert.equal((await db.get('SELECT COUNT(*) n FROM relatorios WHERE aula_id = ?', aula)).n, 1);
+});
+
+test('professor não escreve relatório de aula que ainda não terminou nem de aula de outro', async () => {
+  const adriano = await entrar('adriano');
+  const futura = await novaAula(await vJulia(), '2099-01-01', '16:00', '17:00');
+  const antes = (await db.get('SELECT COUNT(*) n FROM relatorios')).n;
+  const r = await adriano.post('/professor/relatorios/novo', { aula_id: futura, hora_inicio: '16:00', hora_fim: '17:00', assunto: 'a', desenvolvimento: 'b', desempenho: 'c' });
+  assert.equal(r.status, 200);
+  const carla = await entrar('carla');
+  const passada = await novaAula(await vJulia(), '2026-11-02', '16:00', '17:00');
+  await carla.post('/professor/relatorios/novo', { aula_id: passada, hora_inicio: '16:00', hora_fim: '17:00', assunto: 'a', desenvolvimento: 'b', desempenho: 'c' });
+  assert.equal((await db.get('SELECT COUNT(*) n FROM relatorios')).n, antes);
+});
+
+test('adm corrige a CH e o professor recebe aviso que só fecha com "Ciente"', async () => {
+  const rel = await db.get("SELECT r.* FROM relatorios r WHERE professor_nome = 'Adriano de Souza' AND situacao = 'enviado' AND tipo = 'aula' LIMIT 1");
+  const adm = await entrar('admin');
+  // sem dizer o que estava errado, não deixa mudar a CH
+  await adm.post(`/adm/relatorios/${rel.id}`, { vinculo_id: rel.vinculo_id, disciplina: rel.disciplina, data: rel.data, hora_inicio: rel.hora_inicio, hora_fim: '23:59', assunto: rel.assunto, desenvolvimento: rel.desenvolvimento, desempenho: rel.desempenho });
+  assert.equal((await db.get('SELECT hora_fim FROM relatorios WHERE id = ?', rel.id)).hora_fim, rel.hora_fim);
+  const [h, m] = rel.hora_inicio.split(':').map(Number);
+  const fim = `${String(h + 1).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  await adm.post(`/adm/relatorios/${rel.id}`, { vinculo_id: rel.vinculo_id, disciplina: rel.disciplina, data: rel.data, hora_inicio: rel.hora_inicio, hora_fim: fim, assunto: rel.assunto, desenvolvimento: rel.desenvolvimento, desempenho: rel.desempenho, motivo: 'A aula durou só 1 hora.' });
+  assert.equal((await db.get('SELECT ch_minutos FROM relatorios WHERE id = ?', rel.id)).ch_minutos, 60);
+  const prof = await entrar('adriano');
+  const pg = await (await prof.req('/professor/agenda')).text();
+  assert.ok(pg.includes('A aula durou só 1 hora.') && pg.includes('Ciente'));
+  const av = await db.get('SELECT id FROM avisos ORDER BY id DESC LIMIT 1');
+  const carla = await entrar('carla');
+  await carla.post(`/avisos/${av.id}/ciente`, {}); // não é dela: não fecha
+  assert.equal((await db.get('SELECT ciente_em FROM avisos WHERE id = ?', av.id)).ciente_em, null);
+  await prof.post(`/avisos/${av.id}/ciente`, {});
+  assert.ok(!(await (await prof.req('/professor/agenda')).text()).includes('A aula durou só 1 hora.'));
+});
+
+test('cancelamento fora do prazo: sem atestado é cobrado; com atestado não é cobrado', async () => {
+  const v = await vJulia();
+  const amanha = new Date(Date.now() - 3 * 3600e3 + 86400e3).toISOString().slice(0, 10);
+  // aula de manhã amanhã: o prazo (dia anterior) ainda vale -> cancelamento sem custo
+  // aula de manhã hoje bem tarde não dá para testar no relógio real, então usamos aulas de amanhã às 07h com prazo vencido simulado:
+  const a1 = await novaAula(v, amanha, '23:00', '23:30');
+  const pai = await entrar('pai.julia');
+  const pg = await (await pai.req(`/responsavel/aulas/${a1}/cancelar`)).text();
+  assert.ok(pg.includes('Confirmar cancelamento') || pg.includes('Cancelar mesmo assim'));
+  // registro pelo adm de cancelamento fora do prazo
+  const adm = await entrar('admin');
+  const a2 = await novaAula(v, '2026-11-20', '16:00', '17:00');
+  const a3 = await novaAula(v, '2026-11-21', '16:00', '17:00');
+  await adm.post(`/adm/aulas/${a2}/status`, { status: 'cancelada_fora' });
+  await adm.post(`/adm/aulas/${a3}/status`, { status: 'cancelada_fora' });
+  assert.equal((await db.get('SELECT cobranca FROM aulas WHERE id = ?', a2)).cobranca, 'pendente');
+  await adm.post(`/adm/cancelamentos/${a2}/cobrar`, {});
+  const falta = await db.get("SELECT * FROM relatorios WHERE aula_id = ? AND tipo = 'falta'", a2);
+  assert.equal(falta.valor_responsavel, 60);
+  assert.equal(falta.valor_professor, 40);
+  await adm.post(`/adm/cancelamentos/${a3}/abonar`, { data: '2026-12-20', hora_inicio: '16:00', hora_fim: '17:00' });
+  assert.equal((await db.get('SELECT cobranca FROM aulas WHERE id = ?', a3)).cobranca, 'abonada');
+  assert.equal((await db.get('SELECT COUNT(*) n FROM relatorios WHERE aula_id = ?', a3)).n, 0);
+  assert.equal((await db.get('SELECT COUNT(*) n FROM aulas WHERE remarcada_de = ?', a3)).n, 1);
+  const extrato = await (await pai.req('/responsavel/extrato?mes=2026-11')).text();
+  assert.ok(extrato.includes('cobrada como aula dada'));
+  assert.ok(extrato.includes('Cancelada com atestado'));
+});
+
+test('contracheque e financeiro', async () => {
+  const adriano = await entrar('adriano');
+  const cc = await (await adriano.req('/professor/contracheque?mes=2026-11')).text();
+  assert.ok(cc.includes('Demonstrativo de pagamento') && cc.includes('Adriano de Souza') && cc.includes('41.047.258/0001-20'));
+  const carla = await entrar('carla');
+  assert.ok(!(await (await carla.req('/professor/contracheque?mes=2026-11')).text()).includes('Júlia Alves'));
+  const adm = await entrar('admin');
+  const rel = await db.get("SELECT id FROM relatorios WHERE pago_responsavel = 0 AND situacao = 'enviado' LIMIT 1");
+  await adm.post(`/adm/relatorios/${rel.id}/pago`, { quem: 'responsavel', valor: '1', forma: 'boleto' });
+  const x = await db.get('SELECT * FROM relatorios WHERE id = ?', rel.id);
+  assert.equal(x.forma_pagamento, 'boleto');
+  assert.ok(x.pago_responsavel_em);
+  const fin = await (await adm.req('/adm/financeiro')).text();
+  assert.ok(fin.includes('Entradas do mês, por forma') && fin.includes('<svg'));
+});
+
+test('prazo semanal: depois de sábado só entrega com liberação, e o atraso fica registrado', async () => {
+  const adriano = await entrar('adriano');
+  const aula = await novaAula(await vJulia(), '2026-11-10', '16:00', '17:00'); // prazo era sábado 14/11
+  const dados = { aula_id: aula, hora_inicio: '16:00', hora_fim: '17:00', assunto: 'a', desenvolvimento: 'b', desempenho: 'c' };
+  const bloqueado = await adriano.post('/professor/relatorios/novo', dados);
+  assert.ok((await bloqueado.text()).includes('Prazo de entrega encerrado'));
+  assert.equal((await db.get('SELECT COUNT(*) n FROM relatorios WHERE aula_id = ?', aula)).n, 0);
+  await adriano.post('/professor/liberacoes', { aula_id: aula, motivo: 'Fiquei doente.' });
+  const lib = await db.get('SELECT * FROM liberacoes WHERE aula_id = ?', aula);
+  assert.equal(lib.situacao, 'pendente');
+  assert.equal(lib.prazo, '14/11/2026 às 14h');
+  const adm = await entrar('admin');
+  assert.ok((await (await adm.req('/adm/atrasos')).text()).includes('Fiquei doente.'));
+  await adm.post(`/adm/atrasos/${lib.id}`, { decisao: 'aprovar', resposta: 'Ok, melhoras.' });
+  const r = await adriano.post('/professor/relatorios/novo', dados);
+  assert.match(r.headers.get('location') || '', /\/revisar$/);
+  const rel = await db.get('SELECT id FROM relatorios WHERE aula_id = ?', aula);
+  await adriano.post(`/professor/relatorios/${rel.id}/enviar`, {});
+  const x = await db.get('SELECT situacao, atrasado FROM relatorios WHERE id = ?', rel.id);
+  assert.equal(x.situacao, 'enviado');
+  assert.equal(x.atrasado, 1);
+  const pg = await (await adriano.req('/professor/relatorios')).text();
+  assert.ok(pg.includes('Entregas fora do prazo: 1'));
+});
+
+test('login bloqueia depois de muitas senhas erradas', async () => {
+  const tentar = async () => {
+    const html = await (await fetch(base + '/login')).text();
+    const ck = '';
+    return html;
+  };
+  await tentar();
+  const jar = {};
+  const req = async (url, opts = {}) => {
+    const r = await fetch(base + url, { ...opts, headers: { ...(opts.headers || {}), cookie: Object.entries(jar).map(([k, v]) => `${k}=${v}`).join('; ') }, redirect: 'manual' });
+    for (const c of r.headers.getSetCookie()) { const [kv] = c.split(';'); const i = kv.indexOf('='); jar[kv.slice(0, i)] = kv.slice(i + 1); }
+    return r;
+  };
+  const csrf = (await (await req('/login')).text()).match(/name="_csrf" value="([^"]+)"/)[1];
+  const login = senha => req('/login', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ _csrf: csrf, username: 'miguel', password: senha }) });
+  for (let i = 0; i < 5; i++) assert.equal((await login('errada' + i)).status, 401);
+  assert.equal((await login('lispector123')).status, 429); // até a senha certa é recusada durante o bloqueio
+  await db.run("DELETE FROM login_tentativas");
 });
 
 test('somente o adm acessa a área do adm e exclui', async () => {

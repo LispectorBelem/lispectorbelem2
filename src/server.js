@@ -35,10 +35,21 @@ app.use(async (req, res, next) => {
   }
   sessao(req, res, next);
 });
+// Cabeçalhos de segurança: o navegador só carrega coisas do próprio site,
+// o site não pode ser aberto dentro de outro (contra golpes de clique) e só funciona em HTTPS.
+const CSP = ["default-src 'self'", "script-src 'self' 'unsafe-inline'", "style-src 'self' 'unsafe-inline'", "img-src 'self' data: blob:",
+  "font-src 'self' data:", "connect-src 'self'", "object-src 'none'", "base-uri 'self'", "form-action 'self' https://wa.me https://api.whatsapp.com",
+  "frame-ancestors 'none'"].join('; ');
 app.use(async (req, res, next) => {
+  res.set('Content-Security-Policy', CSP);
   res.set('X-Frame-Options', 'DENY');
   res.set('X-Content-Type-Options', 'nosniff');
   res.set('Referrer-Policy', 'same-origin');
+  res.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+  res.set('Cross-Origin-Opener-Policy', 'same-origin');
+  if (process.env.NODE_ENV === 'production') res.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  // Páginas com dados pessoais não ficam guardadas no navegador nem em caches
+  res.set('Cache-Control', 'no-store');
   res.locals.U = U;
   res.locals.path = req.path;
   const numero = await getConfig('whatsapp_numero');
@@ -49,6 +60,17 @@ app.use(async (req, res, next) => {
 app.use(carregarUsuario);
 app.use(flash);
 app.use(csrf);
+// Avisos pendentes (ex.: correção de CH): aparecem em todas as páginas até clicar em "Ciente"
+app.use(async (req, res, next) => {
+  res.locals.avisos = req.user && req.method === 'GET'
+    ? await db.all('SELECT * FROM avisos WHERE user_id = ? AND ciente_em IS NULL ORDER BY id', req.user.id) : [];
+  next();
+});
+app.post('/avisos/:id/ciente', exigirLogin, async (req, res) => {
+  await db.run("UPDATE avisos SET ciente_em = datetime('now','-3 hours') WHERE id = ? AND user_id = ?", req.params.id, req.user.id);
+  const volta = (req.get('referer') || '/').replace(/^https?:\/\/[^/]+/, '');
+  res.redirect(/^\/[^/\\]/.test(volta) ? volta : '/');
+});
 
 const HOME = { admin: '/adm', professor: '/professor', responsavel: '/responsavel', aluno: '/aluno' };
 
@@ -60,20 +82,36 @@ app.get('/login', async (req, res) => {
   res.render('login', { erro: null, username: '' });
 });
 
-const tentativas = new Map(); // limite simples contra força bruta
+// Proteção contra quem tenta adivinhar senhas: depois de 5 erros seguidos no mesmo usuário
+// (ou 20 do mesmo endereço de internet), o login fica bloqueado por 15 minutos.
+// Fica guardado no banco, então vale para todos os servidores da Cloudflare.
+const LIMITES = { usuario: 5, ip: 20 }, BLOQUEIO_MS = 15 * 60 * 1000;
+async function bloqueado(chaves) {
+  const agora = Date.now();
+  for (const c of chaves) { const t = await db.get('SELECT bloqueado_ate FROM login_tentativas WHERE chave = ?', c); if (t && t.bloqueado_ate > agora) return true; }
+  return false;
+}
+async function registrarErro(chave, limite) {
+  const agora = Date.now();
+  const t = await db.get('SELECT * FROM login_tentativas WHERE chave = ?', chave);
+  // Erros antigos (mais de 1 hora) não contam
+  const n = (t && agora - t.atualizado < 60 * 60 * 1000 ? t.n : 0) + 1;
+  const ate = n >= limite ? agora + BLOQUEIO_MS : 0;
+  await db.run(`INSERT INTO login_tentativas (chave, n, bloqueado_ate, atualizado) VALUES (?, ?, ?, ?)
+    ON CONFLICT(chave) DO UPDATE SET n = excluded.n, bloqueado_ate = excluded.bloqueado_ate, atualizado = excluded.atualizado`, chave, ate ? 0 : n, ate, agora);
+}
 app.post('/login', async (req, res) => {
-  const chave = req.get('cf-connecting-ip') || req.ip;
-  const t = tentativas.get(chave) || { n: 0, ate: 0 };
-  if (t.ate > Date.now()) return res.status(429).render('login', { erro: 'Muitas tentativas. Aguarde alguns minutos.', username: '' });
-  const username = String(req.body.username || '').trim();
+  const username = String(req.body.username || '').trim().slice(0, 80);
+  const chaves = ['ip:' + (req.get('cf-connecting-ip') || req.ip), 'u:' + username.toLowerCase()];
+  if (await bloqueado(chaves)) return res.status(429).render('login', { erro: 'Muitas tentativas erradas. Por segurança, o acesso foi bloqueado por 15 minutos.', username: '' });
   const u = (await db.get('SELECT * FROM users WHERE username = ?', username));
   if (!u || !await conferir(String(req.body.password || ''), u.password_hash)) {
-    t.n += 1; if (t.n >= 8) { t.ate = Date.now() + 10 * 60 * 1000; t.n = 0; }
-    tentativas.set(chave, t);
+    await registrarErro(chaves[0], LIMITES.ip);
+    await registrarErro(chaves[1], LIMITES.usuario);
     return res.status(401).render('login', { erro: 'Usuário ou senha incorretos.', username });
   }
-  tentativas.delete(chave);
-  req.session = { userId: u.id, csrf: crypto.randomBytes(24).toString('hex') };
+  await db.run('DELETE FROM login_tentativas WHERE chave = ?', chaves[1]);
+  req.session = { userId: u.id, v: u.sessao_versao || 0, csrf: crypto.randomBytes(24).toString('hex') };
   res.redirect(HOME[u.role]);
 });
 
@@ -86,10 +124,15 @@ app.post('/conta/senha', exigirLogin, async (req, res) => {
   const { atual, nova, confirma } = req.body;
   let erro = null;
   if (!await conferir(String(atual || ''), u.password_hash)) erro = 'Senha atual incorreta.';
-  else if (!nova || nova.length < 6) erro = 'A nova senha precisa ter pelo menos 6 caracteres.';
+  else if (!nova || nova.length < 8) erro = 'A nova senha precisa ter pelo menos 8 caracteres.';
+  else if (!/[a-zA-Z]/.test(nova) || !/[0-9]/.test(nova)) erro = 'Use letras e números na nova senha.';
+  else if (nova === atual) erro = 'A nova senha precisa ser diferente da atual.';
   else if (nova !== confirma) erro = 'A confirmação não confere.';
   if (erro) return res.render('senha', { erro });
-  (await db.run('UPDATE users SET password_hash = ?, trocar_senha = 0 WHERE id = ?', await gerarHash(nova), u.id));
+  // Trocar a senha desconecta os outros aparelhos (quem tiver uma sessão antiga sai)
+  const versao = (u.sessao_versao || 0) + 1;
+  (await db.run('UPDATE users SET password_hash = ?, trocar_senha = 0, sessao_versao = ? WHERE id = ?', await gerarHash(nova), versao, u.id));
+  req.session.v = versao;
   req.flash('ok', 'Senha alterada com sucesso.');
   res.redirect(HOME[u.role]);
 });
@@ -116,7 +159,7 @@ app.get('/arquivos/atestado/:id', exigirLogin, async (req, res) => {
 function podeVerRelatorio(user, r) {
   if (user.role === 'admin') return true;
   if (user.role === 'professor') return r.professor_id === user.id;
-  if (user.role === 'responsavel') return r.responsavel_id === user.id;
+  if (user.role === 'responsavel') return r.responsavel_id === user.id && r.situacao === 'enviado';
   return false; // alunos não veem relatórios: ficam só com os pais
 }
 async function carregarRelatorio(id) {

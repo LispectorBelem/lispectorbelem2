@@ -6,12 +6,13 @@
 </div>
 <div class="cartao">
   <div class="cab"><h2 style="margin:0">Aulas do mês</h2>
-    <div class="nav-per"><a href="?mes=<%= ant %>">‹</a><strong><%= mes.slice(5) %>/<%= mes.slice(0,4) %></strong><a href="?mes=<%= prox %>">›</a></div></div>
+    <div class="acoes"><a class="btn btn-peq" href="/professor/contracheque?mes=<%= mes %>">Contracheque do mês</a>
+    <div class="nav-per"><a href="?mes=<%= ant %>">‹</a><strong><%= mes.slice(5) %>/<%= mes.slice(0,4) %></strong><a href="?mes=<%= prox %>">›</a></div></div></div>
   <% if (!lista.length) { %><p class="vazio">Nenhum relatório neste mês.</p><% } else { %>
   <div class="tabela-wrap"><table>
     <tr><th>Data</th><th>Aluno</th><th>Disciplina</th><th class="num">CH</th><th class="num">Valor da aula (hora)</th><th class="num">Total</th><th>Situação</th></tr>
     <% for (const x of lista) { %>
-      <tr><td><%= U.fmtData(x.data) %></td><td><%= x.aluno_nome %></td><td><%= x.disciplina %></td><td class="num"><%= U.fmtCH(x.ch_minutos) %></td>
+      <tr><td><%= U.fmtData(x.data) %></td><td><%= x.aluno_nome %></td><td><%= x.disciplina %><% if (x.tipo === 'falta') { %><br><small>Cancelada fora do prazo (cobrada)</small><% } %></td><td class="num"><%= U.fmtCH(x.ch_minutos) %></td>
         <td class="num"><%= U.fmtMoeda(x.valor_hora_professor) %></td><td class="num"><%= U.fmtMoeda(x.valor_professor) %></td>
         <td><span class="tag <%= x.pago_professor ? 'tag-pago' : 'tag-aberto' %>"><%= x.pago_professor ? 'Recebido' : 'A receber' %></span></td></tr>
     <% } %>

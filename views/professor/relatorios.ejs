@@ -1,14 +1,43 @@
 <%- include('../partials/topo', { titulo: 'Relatórios' }) %>
 <div class="cab"><h1>Meus relatórios</h1><a class="btn btn-pri" href="/professor/relatorios/novo">+ Novo relatório</a></div>
+<div class="aviso aviso-info"><strong>Prazo:</strong> os relatórios da semana fecham no <strong>sábado às 14h</strong>. Quem tem aula no sábado pode entregar até <strong>sábado às 21h</strong>. Depois disso, é preciso pedir liberação à coordenação, e o atraso fica registrado.</div>
+<% if (pendentes.length) { %>
+<div class="cartao">
+  <h2 style="margin-top:0">Aulas esperando relatório</h2>
+  <div class="tabela-wrap"><table>
+    <tr><th>Aula</th><th>Aluno</th><th>Entregar até</th><th></th></tr>
+    <% for (const a of pendentes) { const p = a.prazoInfo; %>
+      <tr><td><%= U.fmtData(a.data) %> <%= a.hora_inicio %></td><td><%= a.aluno_nome %> (<%= a.disciplina %>)</td>
+        <td><%= p.texto %><% if (p.vencido) { %><br><span class="tag tag-aberto">Prazo encerrado</span><% } %></td>
+        <td><% if (p.podeEntregar) { %><a class="btn btn-peq btn-pri" href="/professor/relatorios/novo?aula=<%= a.id %>">Escrever relatório</a>
+          <% } else if (!p.liberacao) { %><a class="btn btn-peq" href="/professor/relatorios/novo?aula=<%= a.id %>">Pedir liberação</a>
+          <% } else { %><small><%= p.liberacao.situacao === 'pendente' ? 'Pedido aguardando a coordenação' : 'Entrega não liberada' %></small><% } %></td></tr>
+    <% } %>
+  </table></div>
+</div>
+<% } %>
 <div class="cartao">
 <% if (!lista.length) { %><p class="vazio">Nenhum relatório ainda.</p><% } else { %>
 <div class="tabela-wrap"><table>
-  <tr><th>Data</th><th>Aluno</th><th>Disciplina</th><th>Horário</th><th>CH</th><th></th></tr>
+  <tr><th>Data</th><th>Aluno</th><th>Disciplina</th><th>Horário</th><th>CH</th><th>Situação</th><th></th></tr>
   <% for (const r of lista) { %>
     <tr><td><%= U.fmtData(r.data) %></td><td><%= r.aluno_nome %></td><td><%= r.disciplina %></td><td><%= r.hora_inicio %>–<%= r.hora_fim %></td><td><%= U.fmtCH(r.ch_minutos) %></td>
-      <td class="acoes"><a href="/relatorios/<%= r.id %>">Ver</a> · <a href="/professor/relatorios/<%= r.id %>/editar">Editar</a> · <a href="/relatorios/<%= r.id %>?baixar=1">PDF</a></td></tr>
+      <td><% if (r.situacao === 'rascunho') { %><span class="tag tag-aberto">Rascunho</span><% } else { %><span class="tag tag-pago">Enviado</span><% if (r.atrasado) { %><br><small>Entregue fora do prazo</small><% } %><% } %></td>
+      <td class="acoes"><% if (r.situacao === 'rascunho') { %><a class="btn btn-peq btn-pri" href="/professor/relatorios/<%= r.id %>/revisar">Revisar e enviar</a><% } else { %><a href="/relatorios/<%= r.id %>">Ver</a> · <a href="/relatorios/<%= r.id %>?baixar=1">PDF</a><% } %></td></tr>
   <% } %>
 </table></div>
 <% } %>
+</div>
+<div class="cartao">
+  <h2 style="margin-top:0">Entregas fora do prazo: <%= new Set(atrasos.map(x => x.aula_id)).size %></h2>
+  <% if (!atrasos.length) { %><p class="vazio">Nenhum atraso registrado. Parabéns!</p><% } else { %>
+  <div class="tabela-wrap"><table>
+    <tr><th>Aula</th><th>Aluno</th><th>Prazo era</th><th>Motivo</th><th>Coordenação</th></tr>
+    <% for (const x of atrasos) { %>
+      <tr><td><%= U.fmtData(x.data) %> <%= x.hora_inicio %></td><td><%= x.aluno_nome %></td><td><%= x.prazo %></td><td><%= x.motivo %></td>
+        <td><%= { pendente: 'Aguardando', aprovada: 'Liberou', negada: 'Não liberou' }[x.situacao] %><% if (x.resposta) { %><br><small><%= x.resposta %></small><% } %></td></tr>
+    <% } %>
+  </table></div>
+  <% } %>
 </div>
 <%- include('../partials/rodape') %>

@@ -5,14 +5,36 @@
   <div class="kpi"><b><%= U.fmtMoeda(pago) %></b><span>Já pago</span></div>
 </div>
 <div class="cartao">
+  <h2 style="margin-top:0">Como pagar</h2>
+  <% if (cnpj) { %>
+  <p>PIX – chave CNPJ:<br><span class="pix" id="cnpj"><%= cnpj %></span>
+    <button type="button" class="btn btn-peq" id="copiar-cnpj">Copiar chave</button>
+    <% if (favorecido) { %><br><small>Favorecido: <%= favorecido %></small><% } %></p>
+  <% } %>
+  <div class="aviso aviso-info"><strong>Depois de pagar, envie o comprovante para a coordenação pelo WhatsApp.</strong>
+    <%= instrucoes || '' %><br><a class="btn btn-peq btn-pri" style="margin-top:8px" href="<%= linkComprovante %>" target="_blank" rel="noopener">Enviar comprovante pelo WhatsApp</a></div>
+  <p>Prefere boleto ou cartão de crédito? Peça aqui e a coordenação envia pelo WhatsApp:</p>
+  <p class="acoes"><a class="btn" href="<%= linkBoleto %>" target="_blank" rel="noopener">Solicitar boleto</a>
+     <a class="btn" href="<%= linkCartao %>" target="_blank" rel="noopener">Solicitar link de cartão de crédito</a></p>
+  <p class="dica">Veja também o <a href="/responsavel/extrato">extrato do mês</a>, com todas as aulas, cancelamentos e valores.</p>
+</div>
+<% if (cnpj) { %>
+<script>
+  document.getElementById('copiar-cnpj').addEventListener('click', function () {
+    const b = this, t = document.getElementById('cnpj').textContent.replace(/\D/g, '');
+    navigator.clipboard.writeText(t).then(() => { b.textContent = 'Copiado!'; setTimeout(() => { b.textContent = 'Copiar chave'; }, 2000); });
+  });
+</script>
+<% } %>
+<div class="cartao">
   <h2 style="margin-top:0">Aulas que ocorreram</h2>
   <% if (!lista.length) { %><p class="vazio">Nenhuma aula registrada ainda.</p><% } else { %>
   <div class="tabela-wrap"><table>
     <tr><th>Data</th><th>Aluno</th><th>Disciplina</th><th>Horário</th><th class="num">CH</th><th class="num">Valor (hora)</th><th class="num">Total</th><th>Situação</th></tr>
     <% for (const x of lista) { %>
-      <tr><td><%= U.fmtData(x.data) %></td><td><%= x.aluno_nome %></td><td><%= x.disciplina %></td><td><%= x.hora_inicio %>–<%= x.hora_fim %></td>
+      <tr><td><%= U.fmtData(x.data) %></td><td><%= x.aluno_nome %></td><td><%= x.disciplina %><% if (x.tipo === 'falta') { %><br><small>Cancelada fora do prazo, sem atestado</small><% } %></td><td><%= x.hora_inicio %>–<%= x.hora_fim %></td>
         <td class="num"><%= U.fmtCH(x.ch_minutos) %></td><td class="num"><%= U.fmtMoeda(x.valor_hora_responsavel) %></td><td class="num"><%= U.fmtMoeda(x.valor_responsavel) %></td>
-        <td><span class="tag <%= x.pago_responsavel ? 'tag-pago' : 'tag-aberto' %>"><%= x.pago_responsavel ? 'Pago' : 'Em aberto' %></span></td></tr>
+        <td><span class="tag <%= x.pago_responsavel ? 'tag-pago' : 'tag-aberto' %>"><%= x.pago_responsavel ? 'Pago' : 'Em aberto' %></span><% if (x.pago_responsavel && x.forma_pagamento) { %><br><small><%= U.FORMAS[x.forma_pagamento] %></small><% } %></td></tr>
     <% } %>
   </table></div>
   <% } %>

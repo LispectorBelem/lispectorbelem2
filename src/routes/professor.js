@@ -1,6 +1,6 @@
 // Portal do professor: só enxerga os próprios alunos, aulas, relatórios e saldo
 const express = require('express');
-const { db } = require('../db');
+const { db, getConfig } = require('../db');
 const U = require('../util');
 const { guardar } = require('../storage');
 const S = require('../services');
@@ -48,72 +48,136 @@ r.get('/alunos/:id', async (req, res) => {
 });
 
 // ---------- Relatórios ----------
+// Regras: cada aula tem um único relatório; ele só pode ser escrito depois que a aula termina;
+// o professor revisa e confirma o envio; depois de enviado, só a coordenação altera.
+// O professor nunca informa valores: eles vêm do vínculo definido pela administração.
 r.get('/relatorios', async (req, res) => {
-  const lista = (await db.all(`SELECT r.* FROM relatorios r JOIN vinculos v ON v.id = r.vinculo_id WHERE v.professor_id = ? ORDER BY r.data DESC, r.hora_inicio DESC`, req.user.id));
-  res.render('professor/relatorios', { lista });
+  const lista = (await db.all(`SELECT r.* FROM relatorios r JOIN vinculos v ON v.id = r.vinculo_id WHERE v.professor_id = ? AND r.tipo = 'aula' ORDER BY r.situacao = 'rascunho' DESC, r.data DESC, r.hora_inicio DESC`, req.user.id));
+  const atrasos = await db.all(`SELECT l.*, a.data, a.hora_inicio, al.nome AS aluno_nome FROM liberacoes l JOIN aulas a ON a.id = l.aula_id
+    JOIN vinculos v ON v.id = a.vinculo_id JOIN alunos al ON al.id = v.aluno_id WHERE l.professor_id = ? ORDER BY l.id DESC`, req.user.id);
+  const pendentes = await aulasSemRelatorio(req.user.id);
+  res.render('professor/relatorios', { lista, atrasos, pendentes });
 });
 async function aulasSemRelatorio(profId) {
-  return (await S.listarAulas({ professorId: profId, inicio: U.addDays(U.hoje(), -45), fim: U.hoje() }))
-    .filter(a => a.status !== 'cancelada' && !a.relatorio_id);
+  const aulas = (await S.listarAulas({ professorId: profId, inicio: U.addDays(U.hoje(), -60), fim: U.hoje() }))
+    .filter(a => a.status !== 'cancelada' && !a.relatorio_id && U.aulaTerminou(a.data, a.hora_fim));
+  for (const a of aulas) a.prazoInfo = await S.prazoDaAula(a);
+  return aulas;
+}
+// Fora do prazo semanal: mostra o pedido de liberação em vez do formulário
+async function bloqueioDePrazo(req, res, aula) {
+  const p = await S.prazoDaAula(aula);
+  if (p.podeEntregar) return false;
+  res.render('professor/liberacao', { aula, p });
+  return true;
+}
+async function minhaAula(req, id) {
+  const a = id ? await S.obterAula(id) : null;
+  return a && a.professor_id === req.user.id ? a : null;
+}
+function formNovo(res, { req, rel, aulas, erro }) {
+  return res.render('relatorio-form', { rel, vinculos: [], aulas, acao: '/professor/relatorios/novo', admin: false, professorNome: req.prof.nome_completo, erro });
 }
 r.get('/relatorios/novo', async (req, res) => {
-  const vinculos = await S.vinculosDoProfessor(req.user.id);
   const aulas = await aulasSemRelatorio(req.user.id);
-  let rel = { data: U.hoje() };
   const aula = req.query.aula ? aulas.find(a => a.id === Number(req.query.aula)) : null;
-  if (aula) rel = { aula_id: aula.id, vinculo_id: aula.vinculo_id, disciplina: aula.disciplina, data: aula.data, hora_inicio: aula.hora_inicio, hora_fim: aula.hora_fim };
-  if (rel.vinculo_id) rel.aulas_label = await S.sugerirRotulo(rel.vinculo_id, rel.data);
-  res.render('relatorio-form', { rel, vinculos, aulas, acao: '/professor/relatorios/novo', admin: false, professorNome: req.prof.nome_completo, erro: null });
-});
-async function validar(req) {
-  const b = req.body;
-  const v = await meuVinculo(req, b.vinculo_id);
-  if (!v) return { erro: 'Escolha o aluno.' };
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(b.data || '')) return { erro: 'Informe a data.' };
-  if (!/^\d{2}:\d{2}$/.test(b.hora_inicio || '') || !/^\d{2}:\d{2}$/.test(b.hora_fim || '') || b.hora_fim <= b.hora_inicio) return { erro: 'Confira o horário de início e fim.' };
-  let aulaId = null;
-  if (b.aula_id) {
-    const aula = (await db.get('SELECT * FROM aulas WHERE id = ? AND vinculo_id IN (SELECT id FROM vinculos WHERE professor_id = ?)', b.aula_id, req.user.id));
-    aulaId = aula ? aula.id : null;
+  let rel = {};
+  if (aula && await bloqueioDePrazo(req, res, aula)) return;
+  if (aula) {
+    rel = { aula_id: aula.id, vinculo_id: aula.vinculo_id, aluno_nome: aula.aluno_nome, disciplina: aula.disciplina, data: aula.data, hora_inicio: aula.hora_inicio, hora_fim: aula.hora_fim };
+    rel.aulas_label = await S.sugerirRotulo(aula.vinculo_id, aula.data);
   }
-  return { v, aulaId };
+  formNovo(res, { req, rel, aulas, erro: null });
+});
+function erroTexto(b) {
+  if (!/^\d{2}:\d{2}$/.test(b.hora_inicio || '') || !/^\d{2}:\d{2}$/.test(b.hora_fim || '') || b.hora_fim <= b.hora_inicio) return 'Confira o horário de início e fim.';
+  if (!txt(b.assunto) || !txt(b.desenvolvimento) || !txt(b.desempenho)) return 'Preencha assunto, desenvolvimento e desempenho.';
+  return null;
 }
 r.post('/relatorios/novo', async (req, res) => {
-  const { v, aulaId, erro } = await validar(req);
-  if (erro) {
-    return res.render('relatorio-form', { rel: req.body, vinculos: await S.vinculosDoProfessor(req.user.id), aulas: await aulasSemRelatorio(req.user.id), acao: '/professor/relatorios/novo', admin: false, professorNome: req.prof.nome_completo, erro });
-  }
-  if (aulaId && (await db.get('SELECT 1 FROM relatorios WHERE aula_id = ?', aulaId))) {
-    req.flash('erro', 'Essa aula já tem relatório.');
+  const b = req.body;
+  const aula = await minhaAula(req, b.aula_id);
+  const aulas = await aulasSemRelatorio(req.user.id);
+  const rel = { ...b, aluno_nome: aula && aula.aluno_nome, vinculo_id: aula && aula.vinculo_id, data: aula && aula.data };
+  if (!aula) return formNovo(res, { req, rel: {}, aulas, erro: 'Escolha a aula da agenda. Cada aula tem um relatório.' });
+  if (aula.status === 'cancelada') return formNovo(res, { req, rel: {}, aulas, erro: 'Essa aula foi cancelada.' });
+  if (aula.relatorio_id) {
+    req.flash('erro', 'Essa aula já tem relatório. Cada aula tem um único relatório.');
     return res.redirect('/professor/relatorios');
   }
-  // O nome do professor é sempre o do cadastro (fixo), nunca vem do formulário
-  const id = await S.salvarRelatorio({ vinculo: v, professorNome: req.prof.nome_completo, dados: { ...req.body, aula_id: aulaId } });
-  req.flash('ok', 'Relatório salvo. O valor já foi lançado no seu saldo e para o responsável.');
-  res.redirect('/relatorios/' + id);
+  if (await bloqueioDePrazo(req, res, aula)) return;
+  if (!U.aulaTerminou(aula.data, aula.hora_fim)) return formNovo(res, { req, rel, aulas, erro: `O relatório só pode ser escrito depois que a aula terminar (${U.fmtData(aula.data)} às ${aula.hora_fim}).` });
+  const erro = erroTexto(b);
+  if (erro) return formNovo(res, { req, rel, aulas, erro });
+  const v = await meuVinculo(req, aula.vinculo_id);
+  // O nome do professor é sempre o do cadastro (fixo); a data é a da aula
+  const id = await S.salvarRelatorio({ vinculo: v, professorNome: req.prof.nome_completo, situacao: 'rascunho',
+    dados: { ...b, disciplina: aula.disciplina, data: aula.data, aula_id: aula.id } });
+  res.redirect(`/professor/relatorios/${id}/revisar`);
 });
 async function meuRelatorio(req) {
   return (await db.get('SELECT r.* FROM relatorios r JOIN vinculos v ON v.id = r.vinculo_id WHERE r.id = ? AND v.professor_id = ?', req.params.id, req.user.id));
 }
+const naoEncontrado = res => res.status(404).render('erro', { titulo: 'Relatório não encontrado', mensagem: '' });
+const jaEnviado = (req, res, rel) => { req.flash('erro', 'Este relatório já foi enviado à coordenação e não pode mais ser alterado. Se houver erro, fale com a coordenação.'); return res.redirect('/relatorios/' + rel.id); };
+r.get('/relatorios/:id/revisar', async (req, res) => {
+  const rel = await meuRelatorio(req);
+  if (!rel) return naoEncontrado(res);
+  if (rel.situacao !== 'rascunho') return res.redirect('/relatorios/' + rel.id);
+  const aula = rel.aula_id && await S.obterAula(rel.aula_id);
+  if (aula && await bloqueioDePrazo(req, res, aula)) return;
+  res.render('relatorio-ver', { r: rel, baixar: false, revisar: true });
+});
+r.post('/relatorios/:id/enviar', async (req, res) => {
+  const rel = await meuRelatorio(req);
+  if (!rel) return naoEncontrado(res);
+  if (rel.situacao !== 'rascunho') return jaEnviado(req, res, rel);
+  const aula = rel.aula_id && await S.obterAula(rel.aula_id);
+  const p = aula ? await S.prazoDaAula(aula) : { podeEntregar: true, vencido: false };
+  if (!p.podeEntregar) return res.redirect(`/professor/relatorios/${rel.id}/revisar`);
+  await S.enviarRelatorio(rel, p.vencido);
+  req.flash('ok', 'Relatório enviado à coordenação. O valor da aula foi lançado no seu saldo.');
+  res.redirect('/relatorios/' + rel.id);
+});
 r.get('/relatorios/:id/editar', async (req, res) => {
   const rel = await meuRelatorio(req);
-  if (!rel) return res.status(404).render('erro', { titulo: 'Relatório não encontrado', mensagem: '' });
-  res.render('relatorio-form', { rel, vinculos: await S.vinculosDoProfessor(req.user.id), aulas: [], acao: `/professor/relatorios/${rel.id}`, admin: false, professorNome: rel.professor_nome, erro: null });
+  if (!rel) return naoEncontrado(res);
+  if (rel.situacao !== 'rascunho') return jaEnviado(req, res, rel);
+  const aulaE = rel.aula_id && await S.obterAula(rel.aula_id);
+  if (aulaE && await bloqueioDePrazo(req, res, aulaE)) return;
+  res.render('relatorio-form', { rel, vinculos: [], aulas: [], acao: `/professor/relatorios/${rel.id}`, admin: false, professorNome: rel.professor_nome, erro: null });
 });
 r.post('/relatorios/:id', async (req, res) => {
   const rel = await meuRelatorio(req);
-  if (!rel) return res.status(404).render('erro', { titulo: 'Relatório não encontrado', mensagem: '' });
-  const { v, erro } = await validar(req);
-  if (erro) return res.render('relatorio-form', { rel: { ...req.body, id: rel.id }, vinculos: await S.vinculosDoProfessor(req.user.id), aulas: [], acao: `/professor/relatorios/${rel.id}`, admin: false, professorNome: rel.professor_nome, erro });
-  if (rel.pago_responsavel || rel.pago_professor) {
-    // Se já foi pago, mantém os valores: só o texto pode mudar
-    (await db.run(`UPDATE relatorios SET aulas_label = ?, assunto = ?, desenvolvimento = ?, desempenho = ?, atualizado_em = datetime('now','-3 hours') WHERE id = ?`, txt(req.body.aulas_label), req.body.assunto || '', req.body.desenvolvimento || '', req.body.desempenho || '', rel.id));
-    req.flash('ok', 'Relatório atualizado (o pagamento já foi registrado, então horário e valores não mudaram).');
-  } else {
-    await S.salvarRelatorio({ id: rel.id, vinculo: v, professorNome: req.prof.nome_completo, dados: { ...req.body, aula_id: rel.aula_id } });
-    req.flash('ok', 'Relatório atualizado.');
-  }
-  res.redirect('/relatorios/' + rel.id);
+  if (!rel) return naoEncontrado(res);
+  if (rel.situacao !== 'rascunho') return jaEnviado(req, res, rel);
+  const aulaP = rel.aula_id && await S.obterAula(rel.aula_id);
+  if (aulaP && await bloqueioDePrazo(req, res, aulaP)) return;
+  const erro = erroTexto(req.body);
+  if (erro) return res.render('relatorio-form', { rel: { ...rel, ...req.body, id: rel.id }, vinculos: [], aulas: [], acao: `/professor/relatorios/${rel.id}`, admin: false, professorNome: rel.professor_nome, erro });
+  const v = await meuVinculo(req, rel.vinculo_id);
+  await S.salvarRelatorio({ id: rel.id, vinculo: v, professorNome: req.prof.nome_completo,
+    dados: { ...req.body, disciplina: rel.disciplina, data: rel.data, aula_id: rel.aula_id } });
+  res.redirect(`/professor/relatorios/${rel.id}/revisar`);
+});
+
+// Pedido para entregar o relatório depois do prazo (a coordenação aprova ou não)
+r.post('/liberacoes', async (req, res) => {
+  const aula = await minhaAula(req, req.body.aula_id);
+  if (!aula) return res.status(404).render('erro', { titulo: 'Aula não encontrada', mensagem: '' });
+  const p = await S.prazoDaAula(aula);
+  const motivo = txt(req.body.motivo);
+  if (!p.vencido || p.liberacao) return res.redirect('/professor/relatorios/novo?aula=' + aula.id);
+  if (!motivo) { req.flash('erro', 'Escreva o motivo do atraso.'); return res.redirect('/professor/relatorios/novo?aula=' + aula.id); }
+  await db.run('INSERT INTO liberacoes (aula_id, professor_id, motivo, prazo) VALUES (?, ?, ?, ?)', aula.id, req.user.id, motivo, p.texto);
+  req.flash('ok', 'Pedido enviado à coordenação. Você será avisado quando ela responder.');
+  res.redirect('/professor/relatorios');
+});
+
+// ---------- Contracheque ----------
+r.get('/contracheque', async (req, res) => {
+  const mes = U.mesValido(req.query.mes);
+  res.render('contracheque', { mes, cc: await S.contracheque(req.user.id, mes), base: '/professor/contracheque?', cnpj: await getConfig('pagamento_cnpj'), empresa: await getConfig('pagamento_favorecido') });
 });
 
 // ---------- Disponibilidades ----------
@@ -140,11 +204,11 @@ r.post('/disponibilidade/:id/excluir', async (req, res) => {
 // ---------- Saldo ----------
 r.get('/saldo', async (req, res) => {
   const mes = /^\d{4}-\d{2}$/.test(req.query.mes || '') ? req.query.mes : U.hoje().slice(0, 7);
-  const lista = (await db.all(`SELECT r.id, r.data, r.aluno_nome, r.disciplina, r.ch_minutos, r.valor_hora_professor, r.valor_professor, r.pago_professor
-    FROM relatorios r JOIN vinculos v ON v.id = r.vinculo_id WHERE v.professor_id = ? AND substr(r.data,1,7) = ? ORDER BY r.data, r.hora_inicio`, req.user.id, mes));
+  const lista = (await db.all(`SELECT r.id, r.data, r.aluno_nome, r.disciplina, r.ch_minutos, r.valor_hora_professor, r.valor_professor, r.pago_professor, r.tipo
+    FROM relatorios r JOIN vinculos v ON v.id = r.vinculo_id WHERE v.professor_id = ? AND r.situacao = 'enviado' AND substr(r.data,1,7) = ? ORDER BY r.data, r.hora_inicio`, req.user.id, mes));
   const geral = (await db.get(`SELECT COALESCE(SUM(CASE WHEN pago_professor = 0 THEN valor_professor END),0) AS a_receber,
     COALESCE(SUM(CASE WHEN pago_professor = 1 THEN valor_professor END),0) AS recebido
-    FROM relatorios r JOIN vinculos v ON v.id = r.vinculo_id WHERE v.professor_id = ?`, req.user.id));
+    FROM relatorios r JOIN vinculos v ON v.id = r.vinculo_id WHERE v.professor_id = ? AND r.situacao = 'enviado'`, req.user.id));
   const [y, m] = mes.split('-').map(Number);
   const ant = m === 1 ? `${y - 1}-12` : `${y}-${U.pad(m - 1)}`;
   const prox = m === 12 ? `${y + 1}-01` : `${y}-${U.pad(m + 1)}`;

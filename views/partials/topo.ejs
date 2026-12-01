@@ -10,9 +10,9 @@
 <body>
 <% if (user) {
   const menus = {
-    admin: [['/adm','Painel'],['/adm/agenda','Agenda'],['/adm/professores','Professores'],['/adm/responsaveis','Responsáveis'],['/adm/alunos','Alunos'],['/adm/relatorios','Relatórios'],['/adm/financeiro','Financeiro'],['/adm/disponibilidades','Disponibilidades'],['/adm/atestados','Atestados'],['/adm/config','Configurações']],
-    professor: [['/professor/agenda','Agendamentos'],['/professor/relatorios','Relatórios'],['/professor/alunos','Meus alunos'],['/professor/disponibilidade','Disponibilidade'],['/professor/saldo','Saldo'],['/professor/atestados','Atestados'],['/professor/perfil','Meu perfil']],
-    responsavel: [['/responsavel/cadastro','Cadastro do aluno'],['/responsavel/agenda','Agenda'],['/responsavel/relatorios','Relatórios'],['/responsavel/pagamentos','Pagamentos'],['/responsavel/atestados','Atestados'],['/responsavel/solicitacoes','Solicitações']],
+    admin: [['/adm','Painel'],['/adm/agenda','Agenda'],['/adm/professores','Professores'],['/adm/responsaveis','Responsáveis'],['/adm/alunos','Alunos'],['/adm/relatorios','Relatórios'],['/adm/financeiro','Financeiro'],['/adm/cancelamentos','Cancelamentos'],['/adm/atrasos','Atrasos'],['/adm/disponibilidades','Disponibilidades'],['/adm/atestados','Atestados'],['/adm/config','Configurações']],
+    professor: [['/professor/agenda','Agendamentos'],['/professor/relatorios','Relatórios'],['/professor/alunos','Meus alunos'],['/professor/disponibilidade','Disponibilidade'],['/professor/saldo','Saldo'],['/professor/contracheque','Contracheque'],['/professor/atestados','Atestados'],['/professor/perfil','Meu perfil']],
+    responsavel: [['/responsavel/cadastro','Cadastro do aluno'],['/responsavel/agenda','Agenda'],['/responsavel/relatorios','Relatórios'],['/responsavel/pagamentos','Pagamentos'],['/responsavel/extrato','Extrato do mês'],['/responsavel/atestados','Atestados'],['/responsavel/solicitacoes','Solicitações']],
     aluno: [['/aluno','Meus horários']],
   };
   const perfis = { admin: 'Administração', professor: 'Professor(a)', responsavel: 'Responsável', aluno: 'Aluno(a)' };
@@ -34,4 +34,14 @@
 </header>
 <% } %>
 <main class="<%= user ? 'conteudo' : 'conteudo-solto' %>">
+<% if (typeof avisos !== 'undefined' && avisos.length) { %>
+<div class="avisos-fixos nao-imprimir">
+  <% for (const av of avisos) { %>
+  <div class="aviso aviso-erro" role="alert">
+    <div><strong>⚠ <%= av.titulo %></strong><br><% for (const linha of String(av.texto).split('\n')) { %><%= linha %><br><% } %><small>Aviso de <%= U.fmtData(av.criado_em.slice(0,10)) %></small></div>
+    <form method="post" action="/avisos/<%= av.id %>/ciente"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn btn-pri">Ciente</button></form>
+  </div>
+  <% } %>
+</div>
+<% } %>
 <% if (flash) { %><div class="aviso aviso-<%= flash.tipo %>"><%= flash.texto %></div><% } %>

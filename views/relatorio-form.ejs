@@ -1,19 +1,21 @@
 <%- include('partials/topo', { titulo: rel.id ? 'Editar relatório' : 'Novo relatório' }) %>
 <div class="cab"><h1><%= rel.id ? 'Editar relatório' : 'Novo relatório de aula' %></h1></div>
 <% if (erro) { %><div class="aviso aviso-erro"><%= erro %></div><% } %>
-<% if (!vinculos.length) { %>
-  <div class="aviso aviso-info">Você ainda não tem alunos vinculados. A administração precisa vincular você a um aluno antes de lançar relatórios.</div>
-<% } else { %>
-<% if (aulas && aulas.length && !rel.id) { %>
+<% if (!admin && !rel.id && !rel.aula_id) { %>
   <div class="cartao">
-    <h3 style="margin-top:0">Preencher a partir de uma aula agendada</h3>
+    <h2 style="margin-top:0">Escolha a aula</h2>
+    <p class="dica">Cada aula da agenda tem um único relatório. A aula só aparece aqui depois que ela termina.</p>
+    <% if (!aulas || !aulas.length) { %>
+      <p class="vazio">Nenhuma aula esperando relatório agora.</p>
+    <% } else { %>
     <div class="acoes">
       <% for (const a of aulas) { %>
-        <a class="btn btn-peq <%= Number(rel.aula_id) === a.id ? 'btn-pri' : '' %>" href="?aula=<%= a.id %>"><%= U.fmtData(a.data) %> · <%= a.hora_inicio %> · <%= a.aluno_nome %> (<%= a.disciplina %>)</a>
+        <a class="btn" href="?aula=<%= a.id %>"><%= U.fmtData(a.data) %> · <%= a.hora_inicio %> · <%= a.aluno_nome %> (<%= a.disciplina %>)</a>
       <% } %>
     </div>
+    <% } %>
   </div>
-<% } %>
+<% } else { %>
 <form method="post" action="<%= acao %>" class="cartao">
   <input type="hidden" name="_csrf" value="<%= csrf %>">
   <input type="hidden" name="aula_id" value="<%= rel.aula_id || '' %>">
@@ -22,32 +24,47 @@
       <% if (admin) { %><input name="professor_nome" value="<%= professorNome %>"><% } else { %>
       <input value="<%= professorNome %>" readonly title="O nome do professor é fixo e definido pela administração"><% } %>
     </label>
+    <% if (admin) { %>
     <label>Aluno(a)
       <select name="vinculo_id" required id="vinculo">
-        <option value="">Escolha…</option>
         <% for (const v of vinculos) { %>
           <option value="<%= v.id %>" data-disciplina="<%= v.disciplina %>" <%= Number(rel.vinculo_id) === v.id ? 'selected' : '' %>><%= v.aluno_nome %> – <%= v.disciplina %></option>
         <% } %>
       </select>
     </label>
     <label>Disciplina<input name="disciplina" id="disciplina" value="<%= rel.disciplina || '' %>" required></label>
+    <% } else { %>
+    <label>Aluno(a)<input value="<%= rel.aluno_nome || '' %>" readonly></label>
+    <label>Disciplina<input value="<%= rel.disciplina || '' %>" readonly></label>
+    <% } %>
   </div>
   <div class="linha">
-    <label>Data<input type="date" name="data" value="<%= rel.data || '' %>" required></label>
+    <label>Data<input type="date" name="data" value="<%= rel.data || '' %>" <%= admin ? 'required' : 'readonly' %>></label>
     <label>Início<input type="time" name="hora_inicio" id="hi" value="<%= rel.hora_inicio || '' %>" required></label>
     <label>Fim<input type="time" name="hora_fim" id="hf" value="<%= rel.hora_fim || '' %>" required></label>
     <label>CH (carga horária)<input id="ch" readonly value="<%= rel.ch_minutos ? U.fmtCH(rel.ch_minutos) : '' %>"></label>
     <label>Cabeçalho (aulas do mês)<input name="aulas_label" value="<%= rel.aulas_label || '' %>" placeholder="Ex.: Aulas 01 e 02 do mês 11"></label>
   </div>
+  <% if (rel.tipo !== 'falta') { %>
   <label>Assunto da aula<input name="assunto" value="<%= rel.assunto || '' %>" required></label>
   <label>Desenvolvimento<textarea name="desenvolvimento" rows="6" required><%= rel.desenvolvimento || '' %></textarea></label>
   <label>Desempenho<textarea name="desempenho" rows="8" required><%= rel.desempenho || '' %></textarea></label>
-  <p class="dica">Ao salvar, o valor da aula é lançado automaticamente para o responsável e no saldo do professor, conforme os valores definidos pela administração.</p>
-  <button class="btn btn-pri">Salvar relatório</button>
+  <% } %>
+  <% if (admin) { %>
+    <% if (rel.situacao !== 'rascunho') { %>
+    <label>O que estava errado? (se mudar o horário/CH, o professor recebe um aviso com este texto)
+      <textarea name="motivo" rows="2" placeholder="Ex.: A aula terminou às 15h, e não às 15h30."></textarea></label>
+    <% } %>
+    <p class="dica">Os valores são recalculados pelo horário e pelos valores do vínculo.</p>
+    <button class="btn btn-pri">Salvar relatório</button>
+  <% } else { %>
+    <p class="dica">Os valores da aula são definidos pela coordenação. No próximo passo você revisa o relatório antes de enviar.</p>
+    <button class="btn btn-pri">Revisar antes de enviar</button>
+  <% } %>
 </form>
 <script>
   const sel = document.getElementById('vinculo'), disc = document.getElementById('disciplina');
-  sel.addEventListener('change', () => { const o = sel.selectedOptions[0]; if (o && o.dataset.disciplina) disc.value = o.dataset.disciplina; });
+  if (sel) sel.addEventListener('change', () => { const o = sel.selectedOptions[0]; if (o && o.dataset.disciplina) disc.value = o.dataset.disciplina; });
   const hi = document.getElementById('hi'), hf = document.getElementById('hf'), ch = document.getElementById('ch');
   function calc() {
     if (!hi.value || !hf.value) return;

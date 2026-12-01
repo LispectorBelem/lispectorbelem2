@@ -1,0 +1,41 @@
+<%- include('../partials/topo', { titulo: 'Cancelamentos' }) %>
+<h1>Cancelamentos fora do prazo</h1>
+<div class="aviso aviso-info">Regra: aula cancelada pelos pais fora do prazo <strong>sem atestado médico</strong> é cobrada como aula dada (o professor também recebe).
+  <strong>Com atestado</strong>, a aula não é cobrada e é remarcada.</div>
+<div class="cartao">
+  <h2 style="margin-top:0">Esperando decisão</h2>
+  <% if (!pendentes.length) { %><p class="vazio">Nenhum cancelamento esperando decisão.</p><% } else { %>
+  <div class="tabela-wrap"><table>
+    <tr><th>Aula</th><th>Aluno</th><th>Professor</th><th>Cancelada em</th><th>Atestado</th><th>Decisão</th></tr>
+    <% for (const a of pendentes) { const ats = atestados.filter(x => x.aula_id === a.id); %>
+      <tr><td><%= U.diaSemana(a.data).slice(0,3) %>, <%= U.fmtData(a.data) %><br><%= a.hora_inicio %>–<%= a.hora_fim %></td>
+        <td><%= a.aluno_nome %><br><small><%= a.disciplina %></small></td><td><%= a.professor_nome %></td>
+        <td><%= a.cancelado_em ? U.fmtData(a.cancelado_em.slice(0,10)) + ' ' + a.cancelado_em.slice(11,16) : '' %></td>
+        <td><% if (ats.length) { for (const at of ats) { %><a href="/arquivos/atestado/<%= at.id %>" target="_blank" rel="noopener">Ver atestado</a><br><% } } else { %><small>Nenhum enviado</small><% } %></td>
+        <td><div class="acoes">
+          <form method="post" action="/adm/cancelamentos/<%= a.id %>/cobrar" onsubmit="return confirm('Cobrar esta aula como aula dada?')"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn btn-peq btn-perigo">Cobrar (sem atestado)</button></form>
+          <details><summary class="btn btn-peq">Aceitar atestado e remarcar</summary>
+            <form method="post" action="/adm/cancelamentos/<%= a.id %>/abonar" style="margin-top:6px;min-width:220px">
+              <input type="hidden" name="_csrf" value="<%= csrf %>">
+              <small>Nova data (opcional; pode remarcar depois pela agenda)</small>
+              <input type="date" name="data"><div class="linha"><input type="time" name="hora_inicio" value="<%= a.hora_inicio %>"><input type="time" name="hora_fim" value="<%= a.hora_fim %>"></div>
+              <button class="btn btn-peq btn-pri" style="margin-top:6px">Não cobrar</button>
+            </form></details>
+        </div></td></tr>
+    <% } %>
+  </table></div>
+  <% } %>
+</div>
+<div class="cartao">
+  <h2 style="margin-top:0">Decididos (últimos 60 dias)</h2>
+  <% if (!resolvidos.length) { %><p class="vazio">Nada por aqui.</p><% } else { %>
+  <div class="tabela-wrap"><table>
+    <tr><th>Aula</th><th>Aluno</th><th>Professor</th><th>Decisão</th></tr>
+    <% for (const a of resolvidos) { %>
+      <tr><td><%= U.fmtData(a.data) %> <%= a.hora_inicio %></td><td><%= a.aluno_nome %></td><td><%= a.professor_nome %></td>
+        <td><%= a.cobranca === 'cobrada' ? 'Cobrada' : 'Atestado aceito (não cobrada)' %></td></tr>
+    <% } %>
+  </table></div>
+  <% } %>
+</div>
+<%- include('../partials/rodape') %>

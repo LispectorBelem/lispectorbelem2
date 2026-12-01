@@ -7,6 +7,8 @@
   <a class="kpi" href="/adm/agenda" style="text-decoration:none"><b><%= totais.naoConfirmadas %></b><span>Aulas a confirmar</span></a>
   <a class="kpi" href="/adm/financeiro" style="text-decoration:none"><b><%= U.fmtMoeda(totais.aReceber) %></b><span>A receber dos responsáveis</span></a>
   <a class="kpi" href="/adm/financeiro" style="text-decoration:none"><b><%= U.fmtMoeda(totais.aRepassar) %></b><span>A repassar aos professores</span></a>
+  <a class="kpi" href="/adm/atrasos" style="text-decoration:none"><b <%- totais.atrasos ? 'style="color:var(--vermelho)"' : '' %>><%= totais.atrasos %></b><span>Pedidos de relatório fora do prazo</span></a>
+  <a class="kpi" href="/adm/cancelamentos" style="text-decoration:none"><b <%- totais.cancelamentos ? 'style="color:var(--vermelho)"' : '' %>><%= totais.cancelamentos %></b><span>Cancelamentos fora do prazo para decidir</span></a>
   <a class="kpi" href="/adm/atestados" style="text-decoration:none"><b><%= totais.atestados %></b><span>Atestados (últimos 7 dias)</span></a>
 </div>
 <div class="cartao">

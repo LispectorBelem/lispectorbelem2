@@ -14,8 +14,15 @@ Cada pessoa só vê o que é dela: o responsável do aluno X não vê o aluno Y,
 ## Regras implementadas
 
 - **Relatório de aula**: segue o layout do modelo da Lispector (papel timbrado, "Aulas do mês", "Prof:", "Data:", aluno, horário, CH, "Relatório de aula – disciplina", assunto, desenvolvimento, desempenho). O PDF é gerado no próprio papel timbrado, no navegador de quem baixa. O nome do professor vem do cadastro e não pode ser alterado pelo professor.
-- **Valores**: a cada relatório salvo, o sistema calcula `valor por hora × CH` para o responsável (débito) e para o professor (repasse), conforme os valores que o adm definiu no vínculo professor–aluno.
-- **Cancelamento pelo responsável**: aula à tarde (a partir de 12h) até 12h do dia da aula; aula de manhã até o fim do dia anterior. Depois disso, só a coordenação.
+- **Relatório só depois da aula**: o professor escolhe a aula da agenda (cada aula tem um único relatório) e só consegue escrever depois que ela termina. Ele revisa e confirma o envio à coordenação; depois de enviado, não altera mais. O professor nunca informa valores.
+- **Prazo semanal**: os relatórios da semana fecham no sábado às 14h (às 21h para quem tem aula no sábado; aula de domingo vai para o sábado seguinte). Depois disso, o professor pede liberação com o motivo; a coordenação libera ou não, e o atraso fica registrado e contado no painel do professor e do adm (Atrasos).
+- **Correção pelo adm**: se o adm muda o horário/CH de um relatório enviado, escreve o que estava errado e o professor recebe um aviso em todas as páginas até clicar em "Ciente".
+- **Valores**: a cada relatório enviado, o sistema calcula `valor por hora × CH` para o responsável (débito) e para o professor (repasse), conforme os valores que o adm definiu no vínculo professor–aluno.
+- **Cancelamento pelo responsável**: sem custo até 12h do dia da aula (aulas à tarde) ou até o dia anterior (aulas de manhã). Depois disso e até o início da aula, ainda pode cancelar, mas a aula fica pendente: sem atestado médico, o adm cobra como aula dada (o professor também recebe); com atestado, o adm não cobra e remarca (página Cancelamentos).
+- **Extrato do mês** para os pais (aulas, cancelamentos e valores) e **contracheque** do professor, prontos para imprimir ou salvar em PDF.
+- **Pagamentos**: PIX pela chave CNPJ (editável em Configurações), aviso para enviar o comprovante pelo WhatsApp, e botões para pedir boleto ou link de cartão. O adm dá baixa escolhendo a forma (PIX, cartão, boleto ou outro).
+- **Financeiro**: entradas e saídas do mês por forma de pagamento, outras despesas/receitas, gráfico e tabela dos últimos 12 meses com crescimento.
+- **Segurança**: login bloqueado por 15 min após 5 senhas erradas (guardado no banco), senha nova com 8+ caracteres, trocar a senha encerra as sessões nos outros aparelhos, proteção contra formulários falsos (CSRF) e cabeçalhos de segurança (CSP, HSTS, sem abrir dentro de outro site).
 - **Atestados**: responsáveis e professores enviam PDF ou foto (até 4 MB); só quem enviou e o adm conseguem abrir.
 - Fuso horário: Belém (UTC−3).
 

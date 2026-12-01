@@ -7,8 +7,9 @@ const { db } = require('./db');
 async function carregarUsuario(req, res, next) {
   res.locals.user = null;
   if (req.session && req.session.userId) {
-    const u = (await db.get('SELECT id, username, role, nome, trocar_senha FROM users WHERE id = ?', req.session.userId));
-    if (u) { req.user = u; res.locals.user = u; } else { req.session.userId = null; }
+    const u = (await db.get('SELECT id, username, role, nome, trocar_senha, sessao_versao FROM users WHERE id = ?', req.session.userId));
+    // A sessão só vale se for da versão atual (trocar a senha encerra as sessões antigas)
+    if (u && (u.sessao_versao || 0) === (req.session.v || 0)) { req.user = u; res.locals.user = u; } else { req.session.userId = null; req.session.v = null; }
   }
   next();
 }

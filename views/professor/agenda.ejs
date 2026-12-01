@@ -18,7 +18,8 @@
         <td><%= a.disciplina %></td>
         <td><%- include('../partials/status', { s: a.status }) %></td>
         <td><% if (a.relatorio_id) { %><a href="/relatorios/<%= a.relatorio_id %>">Ver relatório</a>
-            <% } else if (a.status !== 'cancelada' && a.data <= U.hoje()) { %><a href="/professor/relatorios/novo?aula=<%= a.id %>">Lançar relatório</a><% } %></td>
+            <% } else if (a.status !== 'cancelada' && U.aulaTerminou(a.data, a.hora_fim)) { %><a href="/professor/relatorios/novo?aula=<%= a.id %>">Lançar relatório</a>
+            <% } else if (a.status !== 'cancelada') { %><span class="dica">Relatório libera após a aula</span><% } %></td>
       </tr>
     <% } %>
   </table></div>

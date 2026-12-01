@@ -6,17 +6,24 @@
   <label>Mês<input type="month" name="mes" value="<%= query.mes || '' %>"></label>
   <div style="margin-bottom:12px"><button class="btn">Filtrar</button></div>
 </form>
+<% const voltarAqui = '/adm/relatorios?' + new URLSearchParams(Object.entries(query).filter(([k]) => ['professor','aluno','mes'].includes(k))).toString(); %>
 <div class="cartao">
 <% if (!lista.length) { %><p class="vazio">Nenhum relatório.</p><% } else { %>
 <div class="tabela-wrap"><table>
   <tr><th>Data</th><th>Professor</th><th>Aluno</th><th>Disciplina</th><th class="num">CH</th><th class="num">Responsável</th><th class="num">Professor</th><th></th></tr>
   <% for (const r of lista) { %>
-    <tr><td><%= U.fmtData(r.data) %></td><td><%= r.professor_nome %></td><td><%= r.aluno_nome %></td><td><%= r.disciplina %></td><td class="num"><%= U.fmtCH(r.ch_minutos) %></td>
+    <tr><td><%= U.fmtData(r.data) %></td><td><%= r.professor_nome %></td><td><%= r.aluno_nome %></td><td><%= r.disciplina %><% if (r.atrasado) { %><br><small style="color:var(--vermelho)">Entregue fora do prazo</small><% } %><% if (r.tipo === 'falta') { %><br><small>Cancelada fora do prazo (cobrada)</small><% } %></td><td class="num"><%= U.fmtCH(r.ch_minutos) %></td>
       <td class="num"><%= U.fmtMoeda(r.valor_responsavel) %><br>
-        <form method="post" action="/adm/relatorios/<%= r.id %>/pago"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="quem" value="responsavel"><input type="hidden" name="valor" value="<%= r.pago_responsavel ? 0 : 1 %>"><input type="hidden" name="voltar" value="/adm/relatorios">
-          <button class="tag <%= r.pago_responsavel ? 'tag-pago' : 'tag-aberto' %>" style="border:0;cursor:pointer" title="Clique para alternar"><%= r.pago_responsavel ? 'Pago' : 'Em aberto' %></button></form></td>
+        <form method="post" action="/adm/relatorios/<%= r.id %>/pago"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="quem" value="responsavel"><input type="hidden" name="valor" value="<%= r.pago_responsavel ? 0 : 1 %>"><input type="hidden" name="voltar" value="<%= voltarAqui %>">
+          <% if (r.pago_responsavel) { %>
+            <span class="tag tag-pago">Pago<%= r.forma_pagamento ? ' · ' + U.FORMAS[r.forma_pagamento] : '' %></span><br><button class="link-sec" style="border:0;background:none;cursor:pointer;font-size:.8rem" title="Voltar para em aberto">desfazer</button>
+          <% } else { %>
+            <span class="tag tag-aberto">Em aberto</span><br>
+            <select name="forma" style="width:auto;padding:2px 4px;font-size:.8rem"><% for (const [k, v] of Object.entries(U.FORMAS)) { %><option value="<%= k %>"><%= v %></option><% } %></select>
+            <button class="btn btn-peq">Dar baixa</button>
+          <% } %></form></td>
       <td class="num"><%= U.fmtMoeda(r.valor_professor) %><br>
-        <form method="post" action="/adm/relatorios/<%= r.id %>/pago"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="quem" value="professor"><input type="hidden" name="valor" value="<%= r.pago_professor ? 0 : 1 %>"><input type="hidden" name="voltar" value="/adm/relatorios">
+        <form method="post" action="/adm/relatorios/<%= r.id %>/pago"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="quem" value="professor"><input type="hidden" name="valor" value="<%= r.pago_professor ? 0 : 1 %>"><input type="hidden" name="voltar" value="<%= voltarAqui %>">
           <button class="tag <%= r.pago_professor ? 'tag-pago' : 'tag-aberto' %>" style="border:0;cursor:pointer" title="Clique para alternar"><%= r.pago_professor ? 'Repassado' : 'A repassar' %></button></form></td>
       <td><div class="acoes"><a class="btn btn-peq" href="/relatorios/<%= r.id %>">Ver</a><a class="btn btn-peq" href="/adm/relatorios/<%= r.id %>/editar">Editar</a>
         <%- include('../partials/excluir', { tipo: 'relatorio', id: r.id, aviso: 'Excluir este relatório? O valor lançado também será removido.' }) %></div></td></tr>

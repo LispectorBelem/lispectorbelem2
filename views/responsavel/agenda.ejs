@@ -1,6 +1,7 @@
 <%- include('../partials/topo', { titulo: 'Agenda' }) %>
 <h1>Agenda de aulas</h1>
-<div class="aviso aviso-info"><strong>Regra de cancelamento:</strong> aulas à tarde podem ser canceladas até as 12h (meio-dia) do dia da aula. Aulas pela manhã podem ser canceladas até o dia anterior. Depois disso, fale com a coordenação.</div>
+<div class="aviso aviso-info"><strong>Regra de cancelamento:</strong> aulas à tarde podem ser canceladas sem custo até as 12h (meio-dia) do dia da aula. Aulas pela manhã, até o dia anterior.
+  Depois desse prazo, a aula cancelada <strong>é cobrada como aula dada</strong>, a não ser que você envie <strong>atestado médico</strong>: com atestado, a aula é remarcada e não é cobrada.</div>
 <%- include('../partials/periodo', { per }) %>
 <div class="cartao">
 <% if (!aulas.length) { %><p class="vazio">Nenhuma aula neste período.</p><% } else { %>
@@ -10,10 +11,14 @@
     <tr><td><%= U.diaSemana(a.data) %>, <%= U.fmtData(a.data) %></td><td><%= a.hora_inicio %>–<%= a.hora_fim %></td><td><%= a.aluno_nome %></td><td><%= a.disciplina %></td><td><%= a.professor_nome %></td>
       <td><%- include('../partials/status', { s: a.status }) %></td>
       <td><% if (a.podeCancelar) { %>
-        <form method="post" action="/responsavel/aulas/<%= a.id %>/cancelar" onsubmit="return confirm('Cancelar a aula de <%= U.fmtData(a.data) %> às <%= a.hora_inicio %>?')">
-          <input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn btn-peq btn-perigo">Cancelar</button></form>
-        <small>Prazo: <%= a.prazo %></small>
-      <% } else if (a.status === 'confirmada' || a.status === 'nao_confirmada') { %><small>Prazo de cancelamento encerrado</small><% } %></td></tr>
+        <a class="btn btn-peq btn-perigo" href="/responsavel/aulas/<%= a.id %>/cancelar">Cancelar</a>
+        <small>Sem custo <%= a.prazo %></small>
+      <% } else if (a.foraDoPrazo) { %>
+        <a class="btn btn-peq btn-perigo" href="/responsavel/aulas/<%= a.id %>/cancelar">Cancelar (fora do prazo)</a>
+      <% } else if (a.status === 'cancelada' && a.fora_prazo) { %>
+        <small><%= U.situacaoAula(a).texto %></small>
+        <% if (a.cobranca === 'pendente') { %><br><a class="btn btn-peq" href="/responsavel/aulas/<%= a.id %>/cancelar">Enviar atestado</a><% } %>
+      <% } %></td></tr>
   <% } %>
 </table></div>
 <% } %>

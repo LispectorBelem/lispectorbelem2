@@ -1,0 +1,32 @@
+<%- include('../partials/topo', { titulo: 'Cancelar aula' }) %>
+<h1>Cancelar aula</h1>
+<div class="cartao">
+  <p><strong><%= aula.aluno_nome %></strong> – <%= aula.disciplina %> com <%= aula.professor_nome %><br>
+    <%= U.diaSemana(aula.data) %>, <%= U.fmtData(aula.data) %>, das <%= aula.hora_inicio %> às <%= aula.hora_fim %></p>
+  <% if (aula.status === 'cancelada') { %>
+    <div class="aviso aviso-info"><%= U.situacaoAula(aula).texto %>.</div>
+    <% if (atestados.length) { %><p>Atestado já enviado: <% for (const at of atestados) { %><a href="/arquivos/atestado/<%= at.id %>" target="_blank" rel="noopener">ver arquivo</a> <% } %></p><% } %>
+    <% if (aula.cobranca === 'pendente') { %>
+    <form method="post" action="/responsavel/aulas/<%= aula.id %>/cancelar?_csrf=<%= csrf %>" enctype="multipart/form-data">
+      <label>Atestado médico (PDF ou foto, até 4 MB)<input type="file" name="arquivo" accept=".pdf,.jpg,.jpeg,.png,.webp,.heic" required></label>
+      <button class="btn btn-pri">Enviar atestado</button>
+    </form>
+    <% } %>
+  <% } else if (noPrazo) { %>
+    <div class="aviso aviso-ok">Você está dentro do prazo (<%= prazo %>). O cancelamento <strong>não será cobrado</strong>.</div>
+    <form method="post" action="/responsavel/aulas/<%= aula.id %>/cancelar?_csrf=<%= csrf %>" enctype="multipart/form-data">
+      <button class="btn btn-perigo">Confirmar cancelamento</button> <a class="btn" href="/responsavel/agenda?ref=<%= aula.data %>">Voltar</a>
+    </form>
+  <% } else if (foraDoPrazo) { %>
+    <div class="aviso aviso-erro">O prazo para cancelar sem custo já passou (<%= prazo %>).<br>
+      <strong>Sem atestado médico, a aula será cobrada como aula dada.</strong> Com atestado médico, a aula será remarcada e não será cobrada.</div>
+    <form method="post" action="/responsavel/aulas/<%= aula.id %>/cancelar?_csrf=<%= csrf %>" enctype="multipart/form-data">
+      <label>Atestado médico (opcional agora; você também pode enviar depois)<input type="file" name="arquivo" accept=".pdf,.jpg,.jpeg,.png,.webp,.heic"></label>
+      <button class="btn btn-perigo" onclick="return confirm('Cancelar a aula fora do prazo? Sem atestado, ela será cobrada.')">Cancelar mesmo assim</button>
+      <a class="btn" href="/responsavel/agenda?ref=<%= aula.data %>">Voltar</a>
+    </form>
+  <% } else { %>
+    <div class="aviso aviso-info">Essa aula não pode mais ser cancelada pelo site. Fale com a coordenação pelo WhatsApp.</div>
+  <% } %>
+</div>
+<%- include('../partials/rodape') %>

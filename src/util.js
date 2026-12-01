@@ -9,6 +9,8 @@ function pad(n) { return String(n).padStart(2, '0'); }
 // resultado no computador e na Cloudflare (que sempre roda em UTC).
 const FUSO_MS = 3 * 60 * 60 * 1000;
 function agora() { return new Date(); }
+// Data e hora atuais de Belém no formato do banco (AAAA-MM-DD HH:MM:SS)
+function agoraTexto() { return new Date(Date.now() - FUSO_MS).toISOString().slice(0, 19).replace('T', ' '); }
 // Datas "de calendário" são guardadas como Date em UTC à meia-noite
 function isoDate(d) { return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}`; }
 function hoje() { return isoDate(new Date(Date.now() - FUSO_MS)); }
@@ -64,11 +66,53 @@ function podeCancelar(aula, ref = agora()) {
   if (!['nao_confirmada', 'confirmada'].includes(aula.status)) return false;
   return ref <= prazoCancelamento(aula.data, aula.hora_inicio).prazo;
 }
+// O professor só pode escrever o relatório depois que a aula terminou (horário de Belém)
+function aulaTerminou(data, horaFim, ref = agora()) {
+  if (!data || !horaFim) return false;
+  const [h, m] = horaFim.split(':').map(Number);
+  return ref >= instanteBelem(data, h, m, 0);
+}
 function textoPrazo(aula) {
   const { periodo, prazo } = prazoCancelamento(aula.data, aula.hora_inicio);
   return periodo === 'manhã'
     ? `até ${fmtData(addDays(aula.data, -1))} (dia anterior)`
     : `até 12h de ${fmtData(aula.data)}`;
+}
+
+// Depois do prazo, o responsável ainda pode cancelar até o início da aula,
+// mas a aula é cobrada, a não ser que apresente atestado médico.
+function podeCancelarForaDoPrazo(aula, ref = agora()) {
+  if (!['nao_confirmada', 'confirmada'].includes(aula.status)) return false;
+  const [h, m] = aula.hora_inicio.split(':').map(Number);
+  return ref > prazoCancelamento(aula.data, aula.hora_inicio).prazo && ref < instanteBelem(aula.data, h, m, 0);
+}
+
+// Prazo semanal de entrega dos relatórios: sábado da semana da aula, às 14h
+// (ou às 21h, se o professor tem aula no sábado). Aula de domingo vai para o sábado seguinte.
+function sabadoDaSemana(data) { const dow = parseDate(data).getUTCDay(); return addDays(data, (6 - dow + 7) % 7); }
+function prazoRelatorio(data, temAulaNoSabado) { return instanteBelem(sabadoDaSemana(data), temAulaNoSabado ? 21 : 14, 0, 0); }
+function fmtInstante(d) { const b = new Date(d.getTime() - FUSO_MS); return `${pad(b.getUTCDate())}/${pad(b.getUTCMonth() + 1)}/${b.getUTCFullYear()} às ${b.getUTCHours()}h${b.getUTCMinutes() ? pad(b.getUTCMinutes()) : ''}`; }
+
+const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+function mesValido(s) { return /^\d{4}-(0[1-9]|1[0-2])$/.test(s || '') ? s : hoje().slice(0, 7); }
+function somarMes(mes, n) { const [y, m] = mes.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 + n, 1)); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}`; }
+function fmtMes(mes) { const [y, m] = mes.split('-').map(Number); return `${MESES[m - 1]} de ${y}`; }
+function fmtMesCurto(mes) { const [y, m] = mes.split('-').map(Number); return `${MESES[m - 1].slice(0, 3)}/${String(y).slice(2)}`; }
+
+// Formas de pagamento dos responsáveis
+const FORMAS = { pix: 'PIX', cartao: 'Cartão (link de crédito)', boleto: 'Boleto', outro: 'Outro' };
+
+// Situação de cada aula para o responsável (extrato)
+function situacaoAula(a) {
+  if (a.status === 'cancelada') {
+    if (!a.fora_prazo) return { texto: 'Cancelada no prazo – não cobrada', cobrada: false };
+    if (a.cobranca === 'cobrada') return { texto: 'Cancelada fora do prazo, sem atestado – cobrada como aula dada', cobrada: true };
+    if (a.cobranca === 'abonada') return { texto: 'Cancelada com atestado – não cobrada, será remarcada', cobrada: false };
+    return { texto: 'Cancelada fora do prazo – aguardando atestado ou análise da coordenação', cobrada: false };
+  }
+  if (a.relatorio_id && a.relatorio_situacao === 'enviado') return { texto: 'Aula dada', cobrada: true };
+  if (aulaTerminou(a.data, a.hora_fim)) return { texto: 'Aula dada – aguardando relatório do professor', cobrada: false };
+  return { texto: a.status === 'confirmada' ? 'Agendada (confirmada)' : 'Agendada', cobrada: false };
 }
 
 const STATUS = {
@@ -79,6 +123,7 @@ const STATUS = {
 };
 
 module.exports = {
-  instanteBelem, DIAS, STATUS, pad, agora, hoje, isoDate, parseDate, addDays, fmtData, fmtHora, fmtMoeda, diaSemana,
-  minutos, chMinutos, fmtCH, valorPorCH, semanaDe, mesDe, prazoCancelamento, podeCancelar, textoPrazo,
+  instanteBelem, DIAS, STATUS, pad, agora, agoraTexto, hoje, isoDate, parseDate, addDays, fmtData, fmtHora, fmtMoeda, diaSemana,
+  minutos, chMinutos, fmtCH, valorPorCH, semanaDe, mesDe, prazoCancelamento, podeCancelar, textoPrazo, aulaTerminou,
+  podeCancelarForaDoPrazo, sabadoDaSemana, prazoRelatorio, fmtInstante, mesValido, somarMes, fmtMes, fmtMesCurto, FORMAS, situacaoAula,
 };

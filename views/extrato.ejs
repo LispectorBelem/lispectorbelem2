@@ -1,0 +1,27 @@
+<%- include('partials/topo', { titulo: 'Extrato do mês' }) %>
+<div class="cab nao-imprimir">
+  <h1>Extrato do mês</h1>
+  <div class="acoes">
+    <div class="nav-per"><a href="<%= base %>mes=<%= U.somarMes(mes, -1) %>">‹</a><strong><%= mes.slice(5) %>/<%= mes.slice(0,4) %></strong><a href="<%= base %>mes=<%= U.somarMes(mes, 1) %>">›</a></div>
+    <button type="button" class="btn btn-pri" onclick="window.print()">Imprimir / salvar em PDF</button>
+    <% if (admin && typeof linkWhats !== 'undefined' && linkWhats) { %><a class="btn" href="<%= linkWhats %>" target="_blank" rel="noopener">Avisar pelo WhatsApp</a><% } %>
+  </div>
+</div>
+<div class="doc">
+  <div class="doc-cab">
+    <img src="/img/logo.png" alt="Lispector">
+    <div class="doc-id"><strong>Extrato de aulas</strong>Referência: <%= U.fmtMes(mes) %><br>Responsável: <%= resp.nome %></div>
+  </div>
+  <% if (!ex.linhas.length) { %><p class="vazio">Nenhuma aula neste mês.</p><% } else { %>
+  <div class="tabela-wrap"><table>
+    <tr><th>Data</th><th>Horário</th><th>Aluno</th><th>Disciplina</th><th>Professor(a)</th><th>Situação</th><th class="num">Valor cobrado</th></tr>
+    <% for (const l of ex.linhas) { %>
+      <tr><td><%= U.diaSemana(l.data).slice(0,3) %>, <%= U.fmtData(l.data) %></td><td><%= l.hora_inicio %>–<%= l.hora_fim %></td><td><%= l.aluno_nome %></td><td><%= l.disciplina %></td><td><%= l.professor_nome %></td>
+        <td><%= l.situacao %></td><td class="num"><%= l.cobrada ? U.fmtMoeda(l.valor) + (l.pago ? ' (pago)' : '') : '–' %></td></tr>
+    <% } %>
+  </table></div>
+  <div class="doc-total"><span>Total cobrado: <b><%= U.fmtMoeda(ex.cobrado) %></b></span><span>Pago: <b><%= U.fmtMoeda(ex.pago) %></b></span><span>Em aberto: <b><%= U.fmtMoeda(ex.aberto) %></b></span></div>
+  <% } %>
+  <p class="dica" style="margin-top:16px">Regra: cancelamento sem custo até as 12h do dia (aulas à tarde) ou até o dia anterior (aulas pela manhã). Aulas canceladas fora do prazo e sem atestado médico são cobradas como aula dada. Com atestado, a aula é remarcada e não é cobrada.</p>
+</div>
+<%- include('partials/rodape') %>

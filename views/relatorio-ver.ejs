@@ -1,13 +1,24 @@
 <%- include('partials/topo', { titulo: 'Relatório de aula' }) %>
+<% const rascunho = r.situacao === 'rascunho'; %>
 <div class="cab nao-imprimir">
-  <h1>Relatório de aula</h1>
+  <h1>Relatório de aula<% if (rascunho) { %> <span class="tag tag-aberto">Rascunho – ainda não enviado</span><% } %></h1>
   <div class="acoes">
-    <button type="button" class="btn btn-pri" id="btn-baixar">Baixar PDF</button>
+    <button type="button" class="btn <%= rascunho ? '' : 'btn-pri' %>" id="btn-baixar">Baixar PDF</button>
     <button type="button" class="btn" id="btn-abrir">Abrir PDF</button>
-    <% if (user.role === 'professor') { %><a class="btn" href="/professor/relatorios/<%= r.id %>/editar">Editar</a><% } %>
     <% if (user.role === 'admin') { %><a class="btn" href="/adm/relatorios/<%= r.id %>/editar">Editar</a><% } %>
   </div>
 </div>
+<% if (user.role === 'professor' && rascunho) { %>
+<div class="cartao nao-imprimir" style="border:2px solid var(--alerta)">
+  <h2 style="margin-top:0">Você não quer revisar o relatório antes de enviar à coordenação?</h2>
+  <p>Leia com atenção o relatório abaixo: aluno, data, horário, CH e os textos. <strong>Depois de enviado, ele não pode mais ser alterado nem enviado de novo</strong> (cada aula tem um único relatório).</p>
+  <div class="acoes">
+    <a class="btn" href="/professor/relatorios/<%= r.id %>/editar">Quero corrigir</a>
+    <form method="post" action="/professor/relatorios/<%= r.id %>/enviar" onsubmit="return confirm('Revisou tudo? Depois de enviado, o relatório não pode mais ser alterado.')">
+      <input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn btn-pri">Revisei. Enviar à coordenação</button></form>
+  </div>
+</div>
+<% } %>
 <div class="folha">
   <% const m = (r.aulas_label || '').match(/^(.*?)\s+(do mês.*)$/i); %>
   <div class="f-aulas"><% if (m) { %><%= m[1] %><br><%= m[2] %><% } else { %><%= r.aulas_label || '' %><% } %></div>

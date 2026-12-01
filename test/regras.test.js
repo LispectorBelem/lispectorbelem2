@@ -34,3 +34,18 @@ test('CH e valores', () => {
   assert.equal(U.fmtCH(60), '1h');
   assert.equal(U.valorPorCH(60, 90), 90);
 });
+
+test('relatório só libera depois que a aula termina (horário de Belém)', () => {
+  // aula de 14:00 às 15:30 em Belém = 17:00 às 18:30 UTC
+  assert.strictEqual(U.aulaTerminou('2026-12-01', '15:30', new Date('2026-12-01T18:29:59Z')), false);
+  assert.strictEqual(U.aulaTerminou('2026-12-01', '15:30', new Date('2026-12-01T18:30:00Z')), true);
+  assert.strictEqual(U.aulaTerminou('2026-12-02', '08:00', new Date('2026-12-01T20:00:00Z')), false);
+});
+
+test('prazo semanal do relatório: sábado 14h, ou 21h para quem tem aula no sábado', () => {
+  assert.strictEqual(U.sabadoDaSemana('2026-12-01'), '2026-12-05'); // terça -> sábado
+  assert.strictEqual(U.sabadoDaSemana('2026-12-05'), '2026-12-05'); // sábado -> mesmo dia
+  assert.strictEqual(U.sabadoDaSemana('2026-12-06'), '2026-12-12'); // domingo -> sábado seguinte
+  assert.strictEqual(U.prazoRelatorio('2026-12-01', false).toISOString(), '2026-12-05T17:00:00.000Z'); // 14h em Belém
+  assert.strictEqual(U.prazoRelatorio('2026-12-01', true).toISOString(), '2026-12-06T00:00:00.000Z');  // 21h em Belém
+});
