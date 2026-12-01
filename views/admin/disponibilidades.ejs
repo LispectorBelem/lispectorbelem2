@@ -1,0 +1,14 @@
+<%- include('../partials/topo', { titulo: 'Disponibilidades' }) %>
+<h1>Disponibilidade dos professores</h1>
+<div class="cartao">
+<% if (!lista.length) { %><p class="vazio">Nenhum professor informou horários ainda.</p><% } else { %>
+<div class="semana">
+  <% for (const d of [1,2,3,4,5,6,0]) { const itens = lista.filter(x => x.dia_semana === d); %>
+    <div class="dia"><h4><%= U.DIAS[d] %></h4>
+      <% for (const x of itens) { %><div class="slot slot-disponivel"><b><%= x.hora_inicio %>–<%= x.hora_fim %></b><a href="/adm/professores/<%= x.professor_id %>"><%= x.nome_completo %></a></div><% } %>
+    </div>
+  <% } %>
+</div>
+<% } %>
+</div>
+<%- include('../partials/rodape') %>

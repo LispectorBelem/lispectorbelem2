@@ -1,0 +1,62 @@
+<%- include('partials/topo', { titulo: rel.id ? 'Editar relatório' : 'Novo relatório' }) %>
+<div class="cab"><h1><%= rel.id ? 'Editar relatório' : 'Novo relatório de aula' %></h1></div>
+<% if (erro) { %><div class="aviso aviso-erro"><%= erro %></div><% } %>
+<% if (!vinculos.length) { %>
+  <div class="aviso aviso-info">Você ainda não tem alunos vinculados. A administração precisa vincular você a um aluno antes de lançar relatórios.</div>
+<% } else { %>
+<% if (aulas && aulas.length && !rel.id) { %>
+  <div class="cartao">
+    <h3 style="margin-top:0">Preencher a partir de uma aula agendada</h3>
+    <div class="acoes">
+      <% for (const a of aulas) { %>
+        <a class="btn btn-peq <%= Number(rel.aula_id) === a.id ? 'btn-pri' : '' %>" href="?aula=<%= a.id %>"><%= U.fmtData(a.data) %> · <%= a.hora_inicio %> · <%= a.aluno_nome %> (<%= a.disciplina %>)</a>
+      <% } %>
+    </div>
+  </div>
+<% } %>
+<form method="post" action="<%= acao %>" class="cartao">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <input type="hidden" name="aula_id" value="<%= rel.aula_id || '' %>">
+  <div class="linha">
+    <label>Professor(a)
+      <% if (admin) { %><input name="professor_nome" value="<%= professorNome %>"><% } else { %>
+      <input value="<%= professorNome %>" readonly title="O nome do professor é fixo e definido pela administração"><% } %>
+    </label>
+    <label>Aluno(a)
+      <select name="vinculo_id" required id="vinculo">
+        <option value="">Escolha…</option>
+        <% for (const v of vinculos) { %>
+          <option value="<%= v.id %>" data-disciplina="<%= v.disciplina %>" <%= Number(rel.vinculo_id) === v.id ? 'selected' : '' %>><%= v.aluno_nome %> – <%= v.disciplina %></option>
+        <% } %>
+      </select>
+    </label>
+    <label>Disciplina<input name="disciplina" id="disciplina" value="<%= rel.disciplina || '' %>" required></label>
+  </div>
+  <div class="linha">
+    <label>Data<input type="date" name="data" value="<%= rel.data || '' %>" required></label>
+    <label>Início<input type="time" name="hora_inicio" id="hi" value="<%= rel.hora_inicio || '' %>" required></label>
+    <label>Fim<input type="time" name="hora_fim" id="hf" value="<%= rel.hora_fim || '' %>" required></label>
+    <label>CH (carga horária)<input id="ch" readonly value="<%= rel.ch_minutos ? U.fmtCH(rel.ch_minutos) : '' %>"></label>
+    <label>Cabeçalho (aulas do mês)<input name="aulas_label" value="<%= rel.aulas_label || '' %>" placeholder="Ex.: Aulas 01 e 02 do mês 11"></label>
+  </div>
+  <label>Assunto da aula<input name="assunto" value="<%= rel.assunto || '' %>" required></label>
+  <label>Desenvolvimento<textarea name="desenvolvimento" rows="6" required><%= rel.desenvolvimento || '' %></textarea></label>
+  <label>Desempenho<textarea name="desempenho" rows="8" required><%= rel.desempenho || '' %></textarea></label>
+  <p class="dica">Ao salvar, o valor da aula é lançado automaticamente para o responsável e no saldo do professor, conforme os valores definidos pela administração.</p>
+  <button class="btn btn-pri">Salvar relatório</button>
+</form>
+<script>
+  const sel = document.getElementById('vinculo'), disc = document.getElementById('disciplina');
+  sel.addEventListener('change', () => { const o = sel.selectedOptions[0]; if (o && o.dataset.disciplina) disc.value = o.dataset.disciplina; });
+  const hi = document.getElementById('hi'), hf = document.getElementById('hf'), ch = document.getElementById('ch');
+  function calc() {
+    if (!hi.value || !hf.value) return;
+    const m = (hf.value.split(':')[0]*60 + +hf.value.split(':')[1]) - (hi.value.split(':')[0]*60 + +hi.value.split(':')[1]);
+    if (m <= 0) { ch.value = 'confira o horário'; return; }
+    const h = Math.floor(m/60), r = m % 60;
+    ch.value = (h ? h + 'h' : '') + (r ? String(r).padStart(h ? 2 : 1, '0') + (h ? '' : 'min') : '');
+  }
+  hi.addEventListener('input', calc); hf.addEventListener('input', calc); calc();
+</script>
+<% } %>
+<%- include('partials/rodape') %>

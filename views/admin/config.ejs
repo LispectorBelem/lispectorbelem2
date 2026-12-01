@@ -1,0 +1,11 @@
+<%- include('../partials/topo', { titulo: 'Configurações' }) %>
+<h1>Configurações</h1>
+<form method="post" action="/adm/config" class="cartao" style="max-width:640px">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <h2 style="margin-top:0">Página de Solicitações (responsáveis)</h2>
+  <label>WhatsApp da empresa (com DDI e DDD, só números)<input name="whatsapp_numero" value="<%= cfg.whatsapp_numero %>" placeholder="5591985750140"></label>
+  <label>Mensagem pronta do WhatsApp<textarea name="whatsapp_mensagem" rows="3"><%= cfg.whatsapp_mensagem %></textarea></label>
+  <label>Texto exibido na página<textarea name="texto_solicitacoes" rows="3"><%= cfg.texto_solicitacoes %></textarea></label>
+  <button class="btn btn-pri">Salvar</button>
+</form>
+<%- include('../partials/rodape') %>

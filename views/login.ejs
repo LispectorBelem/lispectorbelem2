@@ -1,0 +1,14 @@
+<%- include('partials/topo', { titulo: 'Entrar' }) %>
+<div class="login">
+  <img src="/img/logo.png" alt="Lispector – Aulas particulares e Reforço Escolar" class="login-logo">
+  <form method="post" action="/login" class="cartao">
+    <h1>Entrar</h1>
+    <% if (erro) { %><div class="aviso aviso-erro"><%= erro %></div><% } %>
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label>Usuário<input name="username" value="<%= username %>" autocomplete="username" required autofocus></label>
+    <label>Senha<input type="password" name="password" autocomplete="current-password" required></label>
+    <button class="btn btn-pri largo">Entrar</button>
+    <p class="dica">Esqueceu a senha? Fale com a coordenação pelo <a href="<%= whatsappLink() %>" target="_blank" rel="noopener">WhatsApp</a>.</p>
+  </form>
+</div>
+<%- include('partials/rodape') %>

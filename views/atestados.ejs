@@ -1,0 +1,35 @@
+<%- include('partials/topo', { titulo: 'Atestados' }) %>
+<h1>Atestados</h1>
+<div class="dois">
+  <form method="post" action="<%= acao %>?_csrf=<%= csrf %>" enctype="multipart/form-data" class="cartao">
+    <h2 style="margin-top:0">Enviar atestado</h2>
+    <% if (alunos) { %>
+      <label>Aluno(a)
+        <select name="aluno_id" required>
+          <% for (const a of alunos) { %><option value="<%= a.id %>"><%= a.nome %></option><% } %>
+        </select>
+      </label>
+    <% } %>
+    <div class="linha">
+      <label>De<input type="date" name="data_inicio"></label>
+      <label>Até<input type="date" name="data_fim"></label>
+    </div>
+    <label>Observação<textarea name="descricao" rows="3" placeholder="Opcional"></textarea></label>
+    <label>Arquivo (PDF ou foto, até 4 MB)<input type="file" name="arquivo" accept=".pdf,.jpg,.jpeg,.png,.webp,.heic" required></label>
+    <button class="btn btn-pri">Enviar à coordenação</button>
+  </form>
+  <div class="cartao">
+    <h2 style="margin-top:0">Enviados</h2>
+    <% if (!lista.length) { %><p class="vazio">Nenhum atestado enviado.</p><% } else { %>
+    <div class="tabela-wrap"><table>
+      <tr><th>Enviado em</th><% if (alunos) { %><th>Aluno</th><% } %><th>Período</th><th></th></tr>
+      <% for (const a of lista) { %>
+        <tr><td><%= U.fmtData(a.criado_em.slice(0,10)) %></td><% if (alunos) { %><td><%= a.aluno_nome %></td><% } %>
+          <td><%= a.data_inicio ? U.fmtData(a.data_inicio) : '' %><%= a.data_fim ? ' a ' + U.fmtData(a.data_fim) : '' %></td>
+          <td><a href="/arquivos/atestado/<%= a.id %>" target="_blank" rel="noopener">Ver arquivo</a></td></tr>
+      <% } %>
+    </table></div>
+    <% } %>
+  </div>
+</div>
+<%- include('partials/rodape') %>

@@ -1,0 +1,15 @@
+<%- include('../partials/topo', { titulo: 'Atestados' }) %>
+<h1>Atestados recebidos</h1>
+<div class="cartao">
+<% if (!lista.length) { %><p class="vazio">Nenhum atestado recebido.</p><% } else { %>
+<div class="tabela-wrap"><table>
+  <tr><th>Recebido em</th><th>Enviado por</th><th>Aluno</th><th>Período</th><th>Observação</th><th></th></tr>
+  <% for (const a of lista) { %>
+    <tr><td><%= U.fmtData(a.criado_em.slice(0,10)) %></td><td><%= a.enviado_por %> <small>(<%= a.role === 'professor' ? 'professor' : 'responsável' %>)</small></td><td><%= a.aluno_nome || '—' %></td>
+      <td><%= a.data_inicio ? U.fmtData(a.data_inicio) : '' %><%= a.data_fim ? ' a ' + U.fmtData(a.data_fim) : '' %></td><td><%= a.descricao %></td>
+      <td class="acoes"><a class="btn btn-peq" href="/arquivos/atestado/<%= a.id %>" target="_blank" rel="noopener">Abrir</a><%- include('../partials/excluir', { tipo: 'atestado', id: a.id, aviso: 'Excluir este atestado?' }) %></td></tr>
+  <% } %>
+</table></div>
+<% } %>
+</div>
+<%- include('../partials/rodape') %>

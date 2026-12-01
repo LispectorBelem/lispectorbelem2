@@ -1,0 +1,27 @@
+<%- include('../partials/topo', { titulo: 'Cadastro do aluno' }) %>
+<div class="cab"><h1>Cadastro do aluno</h1>
+  <div class="acoes">
+    <% for (const f of filhos) { %><a class="btn btn-peq <%= a.id === f.id ? 'btn-pri' : '' %>" href="?aluno=<%= f.id %>"><%= f.nome %></a><% } %>
+    <a class="btn btn-peq <%= novo && filhos.length ? 'btn-pri' : '' %>" href="?novo=1">+ Outro filho(a)</a>
+  </div>
+</div>
+<% if (!filhos.length) { %><div class="aviso aviso-info">Bem-vindo(a)! Preencha os dados do aluno para começarmos.</div><% } %>
+<form method="post" action="/responsavel/cadastro" class="cartao" style="max-width:760px">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <% if (!novo) { %><input type="hidden" name="id" value="<%= a.id %>"><% } %>
+  <h2 style="margin-top:0">DADOS DO ALUNO</h2>
+  <label>Nome do responsável<input name="nome_responsavel" value="<%= a.nome_responsavel || '' %>" required></label>
+  <label>Nome do aluno<input name="nome" value="<%= a.nome || '' %>" required></label>
+  <div class="linha">
+    <label>Escola<input name="escola" value="<%= a.escola || '' %>"></label>
+    <label>Ano/Série<input name="ano_serie" value="<%= a.ano_serie || '' %>"></label>
+  </div>
+  <label>Endereço<input name="endereco" value="<%= a.endereco || '' %>"></label>
+  <label>Disciplinas<input name="disciplinas" value="<%= a.disciplinas || '' %>" placeholder="Ex.: Matemática, Português"></label>
+  <fieldset><legend>Aluno neurodivergente</legend><div class="opcoes">
+    <label><input type="radio" name="neurodivergente" value="1" <%= a.neurodivergente ? 'checked' : '' %>>Sim</label>
+    <label><input type="radio" name="neurodivergente" value="0" <%= !a.neurodivergente ? 'checked' : '' %>>Não</label>
+  </div></fieldset>
+  <button class="btn btn-pri">Salvar cadastro</button>
+</form>
+<%- include('../partials/rodape') %>

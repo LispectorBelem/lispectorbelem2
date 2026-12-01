@@ -1,0 +1,231 @@
+// Banco de dados.
+// - Em produção (Cloudflare Workers): Cloudflare D1, pelo binding DB.
+// - No computador (desenvolvimento): arquivo SQLite local em ./data.
+// As duas opções usam o mesmo SQL. Todas as funções são assíncronas.
+const path = require('path');
+const fs = require('fs');
+const { gerarHash } = require('./senha');
+
+const DATA_DIR = (typeof process !== 'undefined' && process.env.DATA_DIR) || path.join(typeof __dirname !== 'undefined' ? __dirname : '.', '..', 'data');
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS users (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  password_hash TEXT NOT NULL,
+  role TEXT NOT NULL CHECK (role IN ('admin','professor','responsavel','aluno')),
+  nome TEXT NOT NULL,
+  telefone TEXT,
+  email TEXT,
+  trocar_senha INTEGER NOT NULL DEFAULT 1,
+  criado_em TEXT NOT NULL DEFAULT (datetime('now','-3 hours'))
+);
+
+-- Dados do professor (1:1 com users)
+CREATE TABLE IF NOT EXISTS professores (
+  user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  nome_completo TEXT NOT NULL,
+  disciplinas TEXT,
+  aniversario TEXT,
+  foto TEXT
+);
+
+-- Cadastro do aluno (preenchido pelo responsável)
+CREATE TABLE IF NOT EXISTS alunos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  responsavel_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  user_id INTEGER UNIQUE REFERENCES users(id) ON DELETE SET NULL,
+  nome_responsavel TEXT NOT NULL,
+  nome TEXT NOT NULL,
+  escola TEXT,
+  ano_serie TEXT,
+  endereco TEXT,
+  disciplinas TEXT,
+  neurodivergente INTEGER NOT NULL DEFAULT 0,
+  criado_em TEXT NOT NULL DEFAULT (datetime('now','-3 hours'))
+);
+
+-- Vínculo professor x aluno x disciplina, com valores definidos pelo adm
+CREATE TABLE IF NOT EXISTS vinculos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  professor_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  aluno_id INTEGER NOT NULL REFERENCES alunos(id) ON DELETE CASCADE,
+  disciplina TEXT NOT NULL,
+  valor_hora_responsavel REAL NOT NULL DEFAULT 0,
+  valor_hora_professor REAL NOT NULL DEFAULT 0,
+  UNIQUE (professor_id, aluno_id, disciplina)
+);
+
+-- Horários disponíveis informados pelo professor
+CREATE TABLE IF NOT EXISTS disponibilidades (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  professor_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  dia_semana INTEGER NOT NULL CHECK (dia_semana BETWEEN 0 AND 6),
+  hora_inicio TEXT NOT NULL,
+  hora_fim TEXT NOT NULL
+);
+
+-- Agendamentos (aulas)
+CREATE TABLE IF NOT EXISTS aulas (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  vinculo_id INTEGER NOT NULL REFERENCES vinculos(id) ON DELETE CASCADE,
+  data TEXT NOT NULL,
+  hora_inicio TEXT NOT NULL,
+  hora_fim TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'nao_confirmada'
+    CHECK (status IN ('nao_confirmada','confirmada','cancelada','realizada')),
+  cancelado_por INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  cancelado_em TEXT,
+  observacao TEXT,
+  criado_em TEXT NOT NULL DEFAULT (datetime('now','-3 hours'))
+);
+
+-- Relatórios de aula (cada um gera débito ao responsável e repasse ao professor)
+CREATE TABLE IF NOT EXISTS relatorios (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  vinculo_id INTEGER NOT NULL REFERENCES vinculos(id) ON DELETE CASCADE,
+  aula_id INTEGER REFERENCES aulas(id) ON DELETE SET NULL,
+  professor_nome TEXT NOT NULL,
+  aluno_nome TEXT NOT NULL,
+  disciplina TEXT NOT NULL,
+  data TEXT NOT NULL,
+  hora_inicio TEXT NOT NULL,
+  hora_fim TEXT NOT NULL,
+  ch_minutos INTEGER NOT NULL,
+  aulas_label TEXT,
+  assunto TEXT,
+  desenvolvimento TEXT,
+  desempenho TEXT,
+  valor_hora_responsavel REAL NOT NULL,
+  valor_hora_professor REAL NOT NULL,
+  valor_responsavel REAL NOT NULL,
+  valor_professor REAL NOT NULL,
+  pago_responsavel INTEGER NOT NULL DEFAULT 0,
+  pago_professor INTEGER NOT NULL DEFAULT 0,
+  criado_em TEXT NOT NULL DEFAULT (datetime('now','-3 hours')),
+  atualizado_em TEXT
+);
+
+-- Atestados enviados por responsáveis e professores
+CREATE TABLE IF NOT EXISTS atestados (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  aluno_id INTEGER REFERENCES alunos(id) ON DELETE CASCADE,
+  data_inicio TEXT,
+  data_fim TEXT,
+  descricao TEXT,
+  arquivo TEXT NOT NULL,
+  arquivo_nome TEXT,
+  criado_em TEXT NOT NULL DEFAULT (datetime('now','-3 hours'))
+);
+
+CREATE TABLE IF NOT EXISTS config (
+  chave TEXT PRIMARY KEY,
+  valor TEXT
+);
+`;
+
+// Aceita parâmetros posicionais (?, ?) ou um objeto com nomes (@campo)
+function normalizar(sql, params) {
+  let args = params;
+  if (params.length === 1 && params[0] && typeof params[0] === 'object' && !Array.isArray(params[0])) {
+    const obj = params[0];
+    args = [];
+    sql = sql.replace(/@(\w+)/g, (_, k) => { args.push(obj[k]); return '?'; });
+  }
+  args = args.map(v => (v === undefined ? null : typeof v === 'boolean' ? (v ? 1 : 0) : v));
+  return { sql, args };
+}
+
+// ---------- Driver Cloudflare D1 (binding do Worker) ----------
+function driverD1(D) {
+  const st = (sql, args) => (args.length ? D.prepare(sql).bind(...args) : D.prepare(sql));
+  return {
+    async all(sql, args) { return (await st(sql, args).all()).results || []; },
+    async get(sql, args) { return (await st(sql, args).first()) || undefined; },
+    async run(sql, args) { const r = await st(sql, args).run(); return { lastInsertRowid: r.meta.last_row_id, changes: r.meta.changes }; },
+    async batch(itens) { if (itens.length) await D.batch(itens.map(i => st(i.sql, i.args))); },
+    async exec(sql) {
+      const partes = sql.split(';').map(x => x.trim()).filter(Boolean);
+      await D.batch(partes.map(x => D.prepare(x)));
+    },
+  };
+}
+
+// ---------- Driver SQLite local (computador) ----------
+function driverLocal() {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  const modulo = 'better-sqlite3'; // carregado só no computador (não entra no pacote da Cloudflare)
+  const Database = require(modulo);
+  const sq = new Database(process.env.DB_FILE || path.join(DATA_DIR, 'lispector.db'));
+  sq.pragma('journal_mode = WAL');
+  sq.pragma('foreign_keys = ON');
+  return {
+    async all(sql, args) { return sq.prepare(sql).all(...args); },
+    async get(sql, args) { return sq.prepare(sql).get(...args); },
+    async run(sql, args) { const r = sq.prepare(sql).run(...args); return { lastInsertRowid: Number(r.lastInsertRowid), changes: r.changes }; },
+    async batch(itens) { sq.transaction(() => itens.forEach(i => sq.prepare(i.sql).run(...i.args)))(); },
+    async exec(sql) { sq.exec(sql); },
+  };
+}
+
+// Na Cloudflare, o worker chama usarD1(env.DB) ao iniciar. No computador, usa o SQLite local.
+let driver = null;
+let tipo = 'SQLite local';
+function usarD1(binding) { driver = driverD1(binding); tipo = 'Cloudflare D1'; }
+function drv() { if (!driver) driver = driverLocal(); return driver; }
+
+const db = {
+  get tipo() { return tipo; },
+  all: (sql, ...p) => { const n = normalizar(sql, p); return drv().all(n.sql, n.args); },
+  get: (sql, ...p) => { const n = normalizar(sql, p); return drv().get(n.sql, n.args); },
+  run: (sql, ...p) => { const n = normalizar(sql, p); return drv().run(n.sql, n.args); },
+  // Vários comandos de escrita de uma vez (em transação)
+  batch: itens => drv().batch(itens.map(([sql, ...p]) => normalizar(sql, p))),
+  exec: sql => drv().exec(sql),
+};
+
+const WHATSAPP_ANTIGO = '5591985750140';
+const defaults = {
+  whatsapp_numero: '5591982855057',
+  whatsapp_mensagem: 'Olá! Gostaria de entrar em contato com a coordenação da Lispector Belém.',
+  texto_solicitacoes: 'Para qualquer solicitação (remarcação, troca de professor, dúvidas sobre pagamento ou outros assuntos), entre em contato com a coordenação pelo WhatsApp.',
+};
+
+// Configurações ficam em memória por 1 minuto para não consultar o banco a cada página
+let cacheCfg = null, cacheAte = 0;
+async function getConfig(chave) {
+  if (!cacheCfg || Date.now() > cacheAte) {
+    const linhas = await db.all('SELECT chave, valor FROM config');
+    cacheCfg = Object.fromEntries(linhas.map(l => [l.chave, l.valor]));
+    cacheAte = Date.now() + 60 * 1000;
+  }
+  return cacheCfg[chave] ?? null;
+}
+async function setConfig(chave, valor) {
+  cacheCfg = null;
+  await db.run('INSERT INTO config (chave, valor) VALUES (?, ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor', chave, valor);
+}
+
+// Prepara o banco na primeira requisição (cria tabelas, configurações e o primeiro adm)
+let preparando = null;
+function pronto() {
+  if (!preparando) {
+    preparando = (async () => {
+      await db.exec(SCHEMA);
+      await db.batch(Object.entries(defaults).map(([k, v]) => ['INSERT OR IGNORE INTO config (chave, valor) VALUES (?, ?)', k, v]));
+      // Troca o número antigo do WhatsApp pelo novo, se ainda estiver o antigo
+      await db.run("UPDATE config SET valor = ? WHERE chave = 'whatsapp_numero' AND valor = ?", defaults.whatsapp_numero, WHATSAPP_ANTIGO);
+      const temAdmin = await db.get("SELECT 1 AS x FROM users WHERE role = 'admin' LIMIT 1");
+      if (!temAdmin) {
+        const user = process.env.ADMIN_USER || 'admin';
+        const pass = process.env.ADMIN_PASSWORD || 'lispector123';
+        await db.run("INSERT INTO users (username, password_hash, role, nome, trocar_senha) VALUES (?, ?, 'admin', 'Administração', 1)", user, await gerarHash(pass));
+        console.log(`[lispector] Administrador inicial criado: usuário "${user}". Troque a senha no primeiro acesso.`);
+      }
+    })().catch(e => { preparando = null; throw e; });
+  }
+  return preparando;
+}
+
+module.exports = { db, usarD1, DATA_DIR, getConfig, setConfig, pronto };

@@ -1,0 +1,30 @@
+<%- include('../partials/topo', { titulo: 'Agendamentos' }) %>
+<div class="cab"><h1>Agendamentos</h1><a class="btn btn-pri" href="/professor/relatorios/novo">+ Novo relatório</a></div>
+<%- include('../partials/periodo', { per }) %>
+<div class="grade">
+  <div class="kpi"><b><%= confirmadas.length %></b><span>Confirmadas</span></div>
+  <div class="kpi"><b><%= naoConfirmadas.length %></b><span>Não confirmadas</span></div>
+  <div class="kpi"><b><%= U.fmtCH(confirmadas.reduce((s,a)=>s+U.chMinutos(a.hora_inicio,a.hora_fim),0)) %></b><span>Carga horária confirmada</span></div>
+</div>
+<% function tabela(lista, vazio) { %>
+  <% if (!lista.length) { %><p class="vazio"><%= vazio %></p><% } else { %>
+  <div class="tabela-wrap"><table>
+    <tr><th>Data</th><th>Horário</th><th>Aluno</th><th>Disciplina</th><th>Situação</th><th></th></tr>
+    <% for (const a of lista) { %>
+      <tr>
+        <td><%= U.diaSemana(a.data) %>, <%= U.fmtData(a.data) %></td>
+        <td><%= a.hora_inicio %>–<%= a.hora_fim %></td>
+        <td><%= a.aluno_nome %></td>
+        <td><%= a.disciplina %></td>
+        <td><%- include('../partials/status', { s: a.status }) %></td>
+        <td><% if (a.relatorio_id) { %><a href="/relatorios/<%= a.relatorio_id %>">Ver relatório</a>
+            <% } else if (a.status !== 'cancelada' && a.data <= U.hoje()) { %><a href="/professor/relatorios/novo?aula=<%= a.id %>">Lançar relatório</a><% } %></td>
+      </tr>
+    <% } %>
+  </table></div>
+  <% } %>
+<% } %>
+<div class="cartao"><h2 style="margin-top:0">Confirmadas</h2><% tabela(confirmadas, 'Nenhuma aula confirmada neste período.') %></div>
+<div class="cartao"><h2 style="margin-top:0">Não confirmadas</h2><% tabela(naoConfirmadas, 'Nenhuma aula aguardando confirmação.') %></div>
+<% if (canceladas.length) { %><details class="cartao"><summary><strong>Canceladas (<%= canceladas.length %>)</strong></summary><% tabela(canceladas, '') %></details><% } %>
+<%- include('../partials/rodape') %>

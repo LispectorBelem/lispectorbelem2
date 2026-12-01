@@ -1,0 +1,11 @@
+<%- include('../partials/topo', { titulo: 'Meus alunos' }) %>
+<h1>Meus alunos</h1>
+<div class="cartao">
+<% if (!alunos.length) { %><p class="vazio">Nenhum aluno vinculado a você ainda.</p><% } else { %>
+<div class="tabela-wrap"><table>
+  <tr><th>Aluno</th><th>Ano/Série</th><th>Escola</th><th></th></tr>
+  <% for (const a of alunos) { %><tr><td><%= a.nome %></td><td><%= a.ano_serie %></td><td><%= a.escola %></td><td><a href="/professor/alunos/<%= a.id %>">Ver ficha e horários</a></td></tr><% } %>
+</table></div>
+<% } %>
+</div>
+<%- include('../partials/rodape') %>

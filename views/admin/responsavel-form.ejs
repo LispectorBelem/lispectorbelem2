@@ -1,0 +1,27 @@
+<%- include('../partials/topo', { titulo: 'Responsável' }) %>
+<% const editando = !!u.id; %>
+<div class="cab"><h1><%= editando ? u.nome : 'Cadastrar responsável' %></h1><a class="btn" href="/adm/responsaveis">Voltar</a></div>
+<% if (erro) { %><div class="aviso aviso-erro"><%= erro %></div><% } %>
+<div class="dois">
+<form method="post" action="/adm/responsaveis/<%= editando ? u.id : 'novo' %>" class="cartao">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <label>Nome<input name="nome" value="<%= u.nome || '' %>" required></label>
+  <div class="linha">
+    <label>Usuário (login)<input name="username" value="<%= u.username || '' %>" required autocomplete="off"></label>
+    <label><%= editando ? 'Nova senha (deixe em branco para manter)' : 'Senha inicial' %><input type="text" name="senha" <%= editando ? '' : 'required' %> minlength="6" autocomplete="off"></label>
+  </div>
+  <div class="linha">
+    <label>Telefone<input name="telefone" value="<%= u.telefone || '' %>"></label>
+    <label>E-mail<input type="email" name="email" value="<%= u.email || '' %>"></label>
+  </div>
+  <button class="btn btn-pri">Salvar</button>
+</form>
+<% if (editando) { %>
+<div class="cartao"><div class="cab"><h2 style="margin:0">Alunos</h2><a class="btn btn-peq" href="/adm/alunos/novo?responsavel=<%= u.id %>">+ Aluno</a></div>
+  <% if (!alunos || !alunos.length) { %><p class="vazio">O responsável ainda não cadastrou alunos.</p><% } else { %>
+  <table><% for (const a of alunos) { %><tr><td><a href="/adm/alunos/<%= a.id %>"><%= a.nome %></a></td><td><%= a.ano_serie %></td></tr><% } %></table><% } %>
+  <div style="margin-top:14px"><%- include('../partials/excluir', { tipo: 'responsavel', id: u.id, aviso: 'Excluir este responsável? Alunos, aulas e relatórios também serão apagados.', rotulo: 'Excluir responsável' }) %></div>
+</div>
+<% } %>
+</div>
+<%- include('../partials/rodape') %>

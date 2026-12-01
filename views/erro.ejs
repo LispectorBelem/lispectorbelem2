@@ -1,0 +1,7 @@
+<%- include('partials/topo', { titulo }) %>
+<div class="cartao centro">
+  <h1><%= titulo %></h1>
+  <% if (mensagem) { %><p><%= mensagem %></p><% } %>
+  <p><a class="btn" href="/">Voltar ao início</a></p>
+</div>
+<%- include('partials/rodape') %>

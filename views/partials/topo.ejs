@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><%= typeof titulo !== 'undefined' ? titulo + ' · ' : '' %>Lispector Belém</title>
+<link rel="icon" href="/img/livro.png">
+<link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<% if (user) {
+  const menus = {
+    admin: [['/adm','Painel'],['/adm/agenda','Agenda'],['/adm/professores','Professores'],['/adm/responsaveis','Responsáveis'],['/adm/alunos','Alunos'],['/adm/relatorios','Relatórios'],['/adm/financeiro','Financeiro'],['/adm/disponibilidades','Disponibilidades'],['/adm/atestados','Atestados'],['/adm/config','Configurações']],
+    professor: [['/professor/agenda','Agendamentos'],['/professor/relatorios','Relatórios'],['/professor/alunos','Meus alunos'],['/professor/disponibilidade','Disponibilidade'],['/professor/saldo','Saldo'],['/professor/atestados','Atestados'],['/professor/perfil','Meu perfil']],
+    responsavel: [['/responsavel/cadastro','Cadastro do aluno'],['/responsavel/agenda','Agenda'],['/responsavel/relatorios','Relatórios'],['/responsavel/pagamentos','Pagamentos'],['/responsavel/atestados','Atestados'],['/responsavel/solicitacoes','Solicitações']],
+    aluno: [['/aluno','Meus horários']],
+  };
+  const perfis = { admin: 'Administração', professor: 'Professor(a)', responsavel: 'Responsável', aluno: 'Aluno(a)' };
+%>
+<header class="topo">
+  <div class="topo-in">
+    <a href="/" class="marca"><img src="/img/logo.png" alt="Lispector – Aulas particulares e Reforço Escolar"></a>
+    <div class="quem">
+      <span><strong><%= user.nome %></strong><small><%= perfis[user.role] %></small></span>
+      <a href="/conta/senha" class="link-sec">Trocar senha</a>
+      <form method="post" action="/logout"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn-sair">Sair</button></form>
+    </div>
+  </div>
+  <nav class="menu">
+    <% for (const [href, rot] of menus[user.role]) { const ativo = path === href || (href !== '/adm' && href !== '/aluno' && path.startsWith(href)); %>
+      <a href="<%= href %>" class="<%= ativo ? 'ativo' : '' %>"><%= rot %></a>
+    <% } %>
+  </nav>
+</header>
+<% } %>
+<main class="<%= user ? 'conteudo' : 'conteudo-solto' %>">
+<% if (flash) { %><div class="aviso aviso-<%= flash.tipo %>"><%= flash.texto %></div><% } %>

@@ -1,0 +1,17 @@
+<%- include('../partials/topo', { titulo: a.nome }) %>
+<div class="cab"><h1><%= a.nome %></h1><a class="btn" href="/professor/alunos">Voltar</a></div>
+<div class="cartao"><%- include('../partials/ficha-aluno', { a }) %>
+  <p class="dica" style="margin-bottom:0">Suas disciplinas com este aluno: <strong><%= disciplinas.join(', ') %></strong></p></div>
+<div class="cartao">
+  <div class="cab"><h2 style="margin:0">Horários da semana</h2>
+    <div class="nav-per"><a href="?ref=<%= anterior %>">‹</a><strong><%= U.fmtData(sem.inicio) %> a <%= U.fmtData(sem.fim) %></strong><a href="?ref=<%= proximo %>">›</a><a class="hoje" href="?">Hoje</a></div></div>
+  <div class="legenda"><span class="l-minha">Sua aula</span><span class="l-ind">Indisponível (aluno ocupado)</span><span class="l-disp">Disponível (seu horário livre e aluno livre)</span></div>
+  <div class="semana">
+    <% for (const d of grade) { %>
+      <div class="dia <%= d.data === U.hoje() ? 'hoje' : '' %>"><h4><%= d.nome %><small><%= U.fmtData(d.data) %></small></h4>
+        <% for (const s of d.itens) { %><div class="slot slot-<%= s.tipo %>"><b><%= s.inicio %>–<%= s.fim %></b><%= s.texto %><% if (s.status) { %><br><%- include('../partials/status', { s: s.status }) %><% } %></div><% } %>
+      </div>
+    <% } %>
+  </div>
+</div>
+<%- include('../partials/rodape') %>

@@ -1,0 +1,56 @@
+<%- include('../partials/topo', { titulo: 'Agenda' }) %>
+<% const extra = professorId ? '&professor=' + professorId : ''; const aqui = '/adm/agenda?modo=' + per.modo + '&ref=' + per.ref + extra; %>
+<h1>Agenda</h1>
+<%- include('../partials/periodo', { per, extra }) %>
+<form method="get" class="acoes" style="margin-bottom:14px">
+  <input type="hidden" name="modo" value="<%= per.modo %>"><input type="hidden" name="ref" value="<%= per.ref %>">
+  <select name="professor" onchange="this.form.submit()" style="max-width:320px"><option value="">Todos os professores</option>
+    <% for (const p of professores) { %><option value="<%= p.id %>" <%= professorId === p.id ? 'selected' : '' %>><%= p.nome_completo %></option><% } %></select>
+</form>
+<details class="cartao" <%= !aulas.length ? 'open' : '' %>>
+  <summary><strong>+ Agendar aula</strong></summary>
+  <% if (!vinculos.length) { %><p class="aviso aviso-info" style="margin-top:12px">Primeiro vincule um professor a um aluno (na ficha do aluno).</p><% } else { %>
+  <form method="post" action="/adm/aulas" style="margin-top:12px">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <label>Aluno – professor – disciplina<select name="vinculo_id" required><option value="">Escolha…</option>
+      <% for (const v of vinculos) { %><option value="<%= v.id %>"><%= v.aluno_nome %> – <%= v.professor_nome %> – <%= v.disciplina %></option><% } %></select></label>
+    <div class="linha">
+      <label>Data<input type="date" name="data" value="<%= per.ref %>" required></label>
+      <label>Início<input type="time" name="hora_inicio" required></label>
+      <label>Fim<input type="time" name="hora_fim" required></label>
+      <label>Repetir por (semanas)<input type="number" name="repetir" min="1" max="52" value="1"></label>
+      <label>Situação<select name="status"><option value="nao_confirmada">Não confirmada</option><option value="confirmada">Confirmada</option></select></label>
+    </div>
+    <label>Observação<input name="observacao"></label>
+    <button class="btn btn-pri">Agendar</button>
+  </form>
+  <% } %>
+</details>
+<div class="cartao">
+<% if (!aulas.length) { %><p class="vazio">Nenhuma aula neste período.</p><% } else { %>
+<div class="tabela-wrap"><table>
+  <tr><th>Data</th><th>Horário</th><th>Professor</th><th>Aluno</th><th>Disciplina</th><th>Situação</th><th>Ações</th></tr>
+  <% for (const a of aulas) { %>
+    <tr>
+      <td><%= U.diaSemana(a.data) %>, <%= U.fmtData(a.data) %></td><td><%= a.hora_inicio %>–<%= a.hora_fim %></td>
+      <td><%= a.professor_nome %></td><td><%= a.aluno_nome %></td><td><%= a.disciplina %><% if (a.observacao) { %><br><small><%= a.observacao %></small><% } %></td>
+      <td><%- include('../partials/status', { s: a.status }) %></td>
+      <td><div class="acoes">
+        <% for (const [st, rot] of [['confirmada','Confirmar'],['nao_confirmada','Desconfirmar'],['cancelada','Cancelar'],['realizada','Realizada']]) { if (st === a.status) continue; if (st === 'nao_confirmada' && a.status !== 'confirmada') continue; %>
+          <form method="post" action="/adm/aulas/<%= a.id %>/status"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="status" value="<%= st %>"><input type="hidden" name="voltar" value="<%= aqui %>"><button class="btn btn-peq <%= st === 'cancelada' ? 'btn-perigo' : '' %>"><%= rot %></button></form>
+        <% } %>
+        <% if (a.relatorio_id) { %><a class="btn btn-peq" href="/relatorios/<%= a.relatorio_id %>">Relatório</a><% } %>
+        <details><summary class="btn btn-peq">Remarcar</summary>
+          <form method="post" action="/adm/aulas/<%= a.id %>" style="margin-top:6px;min-width:220px">
+            <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="voltar" value="<%= aqui %>">
+            <input type="date" name="data" value="<%= a.data %>" required><div class="linha"><input type="time" name="hora_inicio" value="<%= a.hora_inicio %>" required><input type="time" name="hora_fim" value="<%= a.hora_fim %>" required></div>
+            <input name="observacao" value="<%= a.observacao || '' %>" placeholder="Observação"><button class="btn btn-peq btn-pri" style="margin-top:6px">Salvar</button>
+          </form></details>
+        <%- include('../partials/excluir', { tipo: 'aula', id: a.id, aviso: 'Excluir esta aula da agenda?', voltar: aqui }) %>
+      </div></td>
+    </tr>
+  <% } %>
+</table></div>
+<% } %>
+</div>
+<%- include('../partials/rodape') %>

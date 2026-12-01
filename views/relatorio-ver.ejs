@@ -1,0 +1,42 @@
+<%- include('partials/topo', { titulo: 'Relatório de aula' }) %>
+<div class="cab nao-imprimir">
+  <h1>Relatório de aula</h1>
+  <div class="acoes">
+    <button type="button" class="btn btn-pri" id="btn-baixar">Baixar PDF</button>
+    <button type="button" class="btn" id="btn-abrir">Abrir PDF</button>
+    <% if (user.role === 'professor') { %><a class="btn" href="/professor/relatorios/<%= r.id %>/editar">Editar</a><% } %>
+    <% if (user.role === 'admin') { %><a class="btn" href="/adm/relatorios/<%= r.id %>/editar">Editar</a><% } %>
+  </div>
+</div>
+<div class="folha">
+  <% const m = (r.aulas_label || '').match(/^(.*?)\s+(do mês.*)$/i); %>
+  <div class="f-aulas"><% if (m) { %><%= m[1] %><br><%= m[2] %><% } else { %><%= r.aulas_label || '' %><% } %></div>
+  <div class="f-prof">Prof: <%= r.professor_nome %></div>
+  <div class="f-data">Data: <%= U.fmtData(r.data) %></div>
+  <div class="f-aluno"><b>ALUNO:</b> <%= String(r.aluno_nome).toUpperCase() %><br><b>HORÁRIO DE AULA:</b> <%= U.fmtHora(r.hora_inicio) %> às <%= U.fmtHora(r.hora_fim) %> &nbsp; <b>CH:</b> <%= U.fmtCH(r.ch_minutos) %></div>
+  <div class="f-titulo">RELATÓRIO DE AULA – <%= String(r.disciplina).toUpperCase() %></div>
+  <div class="f-corpo">
+    <p><b>Assunto da aula:</b> <%= r.assunto %></p>
+    <p><b>Desenvolvimento:</b> <%= r.desenvolvimento %></p>
+    <p><b>Desempenho:</b> <%= r.desempenho %></p>
+  </div>
+</div>
+<p class="dica nao-imprimir" style="text-align:center">Textos longos continuam em uma segunda página no PDF.</p>
+<% const dadosPDF = { id: r.id, aulas_label: r.aulas_label, professor_nome: r.professor_nome, aluno_nome: r.aluno_nome, disciplina: r.disciplina, data: r.data, hora_inicio: r.hora_inicio, hora_fim: r.hora_fim, ch_minutos: r.ch_minutos, assunto: r.assunto, desenvolvimento: r.desenvolvimento, desempenho: r.desempenho }; %>
+<script type="application/json" id="dados-relatorio"><%- JSON.stringify(dadosPDF).replace(/</g, '\\u003c') %></script>
+<script type="module" src="/js/relatorio-pdf.js"></script>
+<script type="module">
+  (function () {
+    const r = JSON.parse(document.getElementById('dados-relatorio').textContent);
+    const gerar = (baixar, btn) => {
+      const txt = btn.textContent; btn.disabled = true; btn.textContent = 'Gerando…';
+      LispectorPDF.relatorioPDF(r, baixar).catch(e => { console.error(e); alert('Não foi possível gerar o PDF.'); })
+        .finally(() => { btn.disabled = false; btn.textContent = txt; });
+    };
+    const b = document.getElementById('btn-baixar'), a = document.getElementById('btn-abrir');
+    b.addEventListener('click', () => gerar(true, b));
+    a.addEventListener('click', () => gerar(false, a));
+    <% if (typeof baixar !== 'undefined' && baixar) { %>gerar(true, b);<% } %>
+  })();
+</script>
+<%- include('partials/rodape') %>

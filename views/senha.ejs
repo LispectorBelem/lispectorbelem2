@@ -1,0 +1,12 @@
+<%- include('partials/topo', { titulo: 'Trocar senha' }) %>
+<form method="post" action="/conta/senha" class="cartao estreito">
+  <h1>Trocar senha</h1>
+  <% if (user.trocar_senha) { %><p class="dica">Por segurança, crie uma senha só sua antes de continuar.</p><% } %>
+  <% if (erro) { %><div class="aviso aviso-erro"><%= erro %></div><% } %>
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <label>Senha atual<input type="password" name="atual" required autocomplete="current-password"></label>
+  <label>Nova senha (mín. 6 caracteres)<input type="password" name="nova" minlength="6" required autocomplete="new-password"></label>
+  <label>Confirme a nova senha<input type="password" name="confirma" minlength="6" required autocomplete="new-password"></label>
+  <button class="btn btn-pri">Salvar senha</button>
+</form>
+<%- include('partials/rodape') %>

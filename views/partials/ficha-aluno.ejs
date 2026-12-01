@@ -1,0 +1,9 @@
+<dl class="ficha">
+  <div><dt>Nome do responsável</dt><dd><%= a.nome_responsavel %></dd></div>
+  <div><dt>Nome do aluno</dt><dd><%= a.nome %></dd></div>
+  <div><dt>Escola</dt><dd><%= a.escola || '—' %></dd></div>
+  <div><dt>Ano/Série</dt><dd><%= a.ano_serie || '—' %></dd></div>
+  <div><dt>Endereço</dt><dd><%= a.endereco || '—' %></dd></div>
+  <div><dt>Disciplinas</dt><dd><%= a.disciplinas || '—' %></dd></div>
+  <div><dt>Aluno neurodivergente</dt><dd><%= a.neurodivergente ? 'Sim' : 'Não' %></dd></div>
+</dl>

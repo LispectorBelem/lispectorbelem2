@@ -1,0 +1,65 @@
+<%- include('../partials/topo', { titulo: 'Aluno' }) %>
+<% const editando = !!a.id; %>
+<div class="cab"><h1><%= editando ? a.nome : 'Cadastrar aluno' %></h1><a class="btn" href="/adm/alunos">Voltar</a></div>
+<% if (erro) { %><div class="aviso aviso-erro"><%= erro %></div><% } %>
+<div class="dois">
+<form method="post" action="/adm/alunos/<%= editando ? a.id : 'novo' %>" class="cartao">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <h2 style="margin-top:0">DADOS DO ALUNO</h2>
+  <label>Conta do responsável
+    <select name="responsavel_id" required><option value="">Escolha…</option>
+      <% for (const r of responsaveis) { %><option value="<%= r.id %>" <%= Number(a.responsavel_id) === r.id ? 'selected' : '' %>><%= r.nome %></option><% } %>
+    </select></label>
+  <label>Nome do responsável<input name="nome_responsavel" value="<%= a.nome_responsavel || '' %>" required></label>
+  <label>Nome do aluno<input name="nome" value="<%= a.nome || '' %>" required></label>
+  <div class="linha"><label>Escola<input name="escola" value="<%= a.escola || '' %>"></label><label>Ano/Série<input name="ano_serie" value="<%= a.ano_serie || '' %>"></label></div>
+  <label>Endereço<input name="endereco" value="<%= a.endereco || '' %>"></label>
+  <label>Disciplinas<input name="disciplinas" value="<%= a.disciplinas || '' %>"></label>
+  <fieldset><legend>Aluno neurodivergente</legend><div class="opcoes">
+    <label><input type="radio" name="neurodivergente" value="1" <%= Number(a.neurodivergente) ? 'checked' : '' %>>Sim</label>
+    <label><input type="radio" name="neurodivergente" value="0" <%= !Number(a.neurodivergente) ? 'checked' : '' %>>Não</label></div></fieldset>
+  <button class="btn btn-pri">Salvar</button>
+</form>
+<% if (editando) { %>
+<div>
+  <div class="cartao">
+    <h2 style="margin-top:0">Professores e valores</h2>
+    <p class="dica">Valor por hora cobrado do responsável e repassado ao professor. Cada relatório calcula: valor/hora × CH.</p>
+    <% for (const v of vinculos) { %>
+      <form method="post" action="/adm/vinculos/<%= v.id %>" class="linha" style="align-items:end;border-bottom:1px solid var(--borda);padding-bottom:8px;margin-bottom:8px">
+        <input type="hidden" name="_csrf" value="<%= csrf %>">
+        <label><%= v.professor_nome %><input name="disciplina" value="<%= v.disciplina %>"></label>
+        <label>Responsável paga (R$/h)<input name="valor_hora_responsavel" inputmode="decimal" value="<%= v.valor_hora_responsavel %>"></label>
+        <label>Professor recebe (R$/h)<input name="valor_hora_professor" inputmode="decimal" value="<%= v.valor_hora_professor %>"></label>
+        <div class="acoes" style="margin-bottom:12px"><button class="btn btn-peq">Salvar</button></div>
+      </form>
+      <div style="margin:-4px 0 12px"><%- include('../partials/excluir', { tipo: 'vinculo', id: v.id, aviso: 'Remover este professor do aluno? Aulas e relatórios desse vínculo também serão apagados.', rotulo: 'Remover vínculo' }) %></div>
+    <% } %>
+    <form method="post" action="/adm/vinculos" class="cartao" style="background:#f8f9fc">
+      <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="aluno_id" value="<%= a.id %>">
+      <h3 style="margin-top:0">Vincular professor</h3>
+      <div class="linha">
+        <label>Professor<select name="professor_id" required><option value="">Escolha…</option><% for (const p of professores) { %><option value="<%= p.id %>"><%= p.nome_completo %></option><% } %></select></label>
+        <label>Disciplina<input name="disciplina" required></label>
+      </div>
+      <div class="linha">
+        <label>Responsável paga (R$/h)<input name="valor_hora_responsavel" inputmode="decimal" required></label>
+        <label>Professor recebe (R$/h)<input name="valor_hora_professor" inputmode="decimal" required></label>
+      </div>
+      <button class="btn btn-pri">Vincular</button>
+    </form>
+  </div>
+  <form method="post" action="/adm/alunos/<%= a.id %>/login" class="cartao">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <h2 style="margin-top:0">Login do aluno</h2>
+    <div class="linha">
+      <label>Usuário<input name="username" value="<%= a.login_aluno || '' %>" required autocomplete="off"></label>
+      <label><%= a.login_aluno ? 'Nova senha (opcional)' : 'Senha inicial' %><input type="text" name="senha" minlength="6" <%= a.login_aluno ? '' : 'required' %> autocomplete="off"></label>
+    </div>
+    <button class="btn"><%= a.login_aluno ? 'Atualizar login' : 'Criar login do aluno' %></button>
+  </form>
+  <div class="cartao"><%- include('../partials/excluir', { tipo: 'aluno', id: a.id, aviso: 'Excluir este aluno? Aulas e relatórios também serão apagados.', rotulo: 'Excluir aluno' }) %></div>
+</div>
+<% } %>
+</div>
+<%- include('../partials/rodape') %>

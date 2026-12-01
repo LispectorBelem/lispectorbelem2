@@ -1,0 +1,39 @@
+<%- include('../partials/topo', { titulo: 'Professor' }) %>
+<% const editando = !!p.id; %>
+<div class="cab"><h1><%= editando ? p.nome_completo : 'Cadastrar professor' %></h1><a class="btn" href="/adm/professores">Voltar</a></div>
+<% if (erro) { %><div class="aviso aviso-erro"><%= erro %></div><% } %>
+<div class="dois">
+<form method="post" action="/adm/professores/<%= editando ? p.id : 'novo' %>?_csrf=<%= csrf %>" enctype="multipart/form-data" class="cartao">
+  <% if (editando) { %><div class="perfil-topo"><img class="foto" src="/arquivos/foto/<%= p.id %>" alt="Foto"></div><% } %>
+  <label>Nome completo (aparece fixo nos relatórios)<input name="nome_completo" value="<%= p.nome_completo || '' %>" required></label>
+  <div class="linha">
+    <label>Usuário (login)<input name="username" value="<%= p.username || '' %>" required autocomplete="off"></label>
+    <label><%= editando ? 'Nova senha (deixe em branco para manter)' : 'Senha inicial' %><input type="text" name="senha" <%= editando ? '' : 'required' %> minlength="6" autocomplete="off"></label>
+  </div>
+  <label>Disciplinas<input name="disciplinas" value="<%= p.disciplinas || '' %>"></label>
+  <div class="linha">
+    <label>Aniversário<input type="date" name="aniversario" value="<%= p.aniversario || '' %>"></label>
+    <label>Telefone<input name="telefone" value="<%= p.telefone || '' %>"></label>
+  </div>
+  <label>E-mail<input type="email" name="email" value="<%= p.email || '' %>"></label>
+  <label>Foto<input type="file" name="foto" accept=".jpg,.jpeg,.png,.webp"></label>
+  <p class="dica">No primeiro acesso o professor é obrigado a trocar a senha.</p>
+  <button class="btn btn-pri">Salvar</button>
+</form>
+<% if (editando) { %>
+<div>
+  <div class="cartao"><h2 style="margin-top:0">Alunos vinculados</h2>
+    <% if (!vinculos || !vinculos.length) { %><p class="vazio">Nenhum. Vincule pela ficha do aluno.</p><% } else { %>
+    <table><tr><th>Aluno</th><th>Disciplina</th><th class="num">Resp./h</th><th class="num">Prof./h</th></tr>
+      <% for (const v of vinculos) { %><tr><td><a href="/adm/alunos/<%= v.aluno_id %>"><%= v.aluno_nome %></a></td><td><%= v.disciplina %></td><td class="num"><%= U.fmtMoeda(v.valor_hora_responsavel) %></td><td class="num"><%= U.fmtMoeda(v.valor_hora_professor) %></td></tr><% } %>
+    </table><% } %>
+  </div>
+  <div class="cartao"><h2 style="margin-top:0">Disponibilidade</h2>
+    <% if (!disp || !disp.length) { %><p class="vazio">O professor ainda não informou horários.</p><% } else { %>
+    <table><% for (const d of disp) { %><tr><td><%= U.DIAS[d.dia_semana] %></td><td><%= d.hora_inicio %>–<%= d.hora_fim %></td><td class="num"><%- include('../partials/excluir', { tipo: 'disponibilidade', id: d.id, aviso: 'Remover este horário?', rotulo: 'Remover' }) %></td></tr><% } %></table><% } %>
+  </div>
+  <div class="cartao"><%- include('../partials/excluir', { tipo: 'professor', id: p.id, aviso: 'Excluir este professor? Vínculos, aulas e relatórios dele também serão apagados.', rotulo: 'Excluir professor' }) %></div>
+</div>
+<% } %>
+</div>
+<%- include('../partials/rodape') %>

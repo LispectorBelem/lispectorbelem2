@@ -1,0 +1,15 @@
+<%- include('../partials/topo', { titulo: 'Responsáveis' }) %>
+<div class="cab"><h1>Responsáveis</h1><a class="btn btn-pri" href="/adm/responsaveis/novo">+ Cadastrar responsável</a></div>
+<div class="cartao">
+<% if (!lista.length) { %><p class="vazio">Nenhum responsável cadastrado.</p><% } else { %>
+<div class="tabela-wrap"><table>
+  <tr><th>Nome</th><th>Login</th><th>Telefone</th><th class="num">Alunos</th><th class="num">Em aberto</th><th></th></tr>
+  <% for (const u of lista) { %>
+    <tr><td><a href="/adm/responsaveis/<%= u.id %>"><%= u.nome %></a></td><td><%= u.username %></td><td><%= u.telefone || '' %></td><td class="num"><%= u.n_alunos %></td><td class="num"><%= U.fmtMoeda(u.devendo) %></td>
+      <td class="acoes"><a class="btn btn-peq" href="/adm/responsaveis/<%= u.id %>">Editar</a>
+        <%- include('../partials/excluir', { tipo: 'responsavel', id: u.id, aviso: 'Excluir ' + u.nome + '? Os alunos dele, aulas e relatórios também serão apagados.' }) %></td></tr>
+  <% } %>
+</table></div>
+<% } %>
+</div>
+<%- include('../partials/rodape') %>

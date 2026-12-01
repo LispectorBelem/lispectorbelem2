@@ -1,0 +1,119 @@
+// Consultas e operações compartilhadas entre os portais
+const { db } = require('./db');
+const U = require('./util');
+
+const SQL_AULAS = `
+  SELECT a.*, v.disciplina, v.professor_id, v.aluno_id,
+         al.nome AS aluno_nome, al.responsavel_id,
+         p.nome_completo AS professor_nome,
+         (SELECT r.id FROM relatorios r WHERE r.aula_id = a.id) AS relatorio_id
+  FROM aulas a
+  JOIN vinculos v ON v.id = a.vinculo_id
+  JOIN alunos al ON al.id = v.aluno_id
+  JOIN professores p ON p.user_id = v.professor_id`;
+
+async function listarAulas({ professorId, alunoId, responsavelId, inicio, fim, incluirCanceladas = true } = {}) {
+  const cond = [], args = [];
+  if (professorId) { cond.push('v.professor_id = ?'); args.push(professorId); }
+  if (alunoId) { cond.push('v.aluno_id = ?'); args.push(alunoId); }
+  if (responsavelId) { cond.push('al.responsavel_id = ?'); args.push(responsavelId); }
+  if (inicio) { cond.push('a.data >= ?'); args.push(inicio); }
+  if (fim) { cond.push('a.data <= ?'); args.push(fim); }
+  if (!incluirCanceladas) cond.push("a.status <> 'cancelada'");
+  const where = cond.length ? ' WHERE ' + cond.join(' AND ') : '';
+  return (await db.all(`${SQL_AULAS}${where} ORDER BY a.data, a.hora_inicio`, ...args));
+}
+
+async function obterAula(id) {
+  return (await db.get(`${SQL_AULAS} WHERE a.id = ?`, id));
+}
+
+// Período (semana ou mês) a partir de parâmetros da URL
+function periodo(query) {
+  const ref = /^\d{4}-\d{2}-\d{2}$/.test(query.ref || '') ? query.ref : U.hoje();
+  const modo = query.modo === 'mes' ? 'mes' : 'semana';
+  const r = modo === 'mes' ? U.mesDe(ref) : U.semanaDe(ref);
+  const anterior = modo === 'mes' ? U.addDays(r.inicio, -1) : U.addDays(r.inicio, -7);
+  const proximo = modo === 'mes' ? U.addDays(r.fim, 1) : U.addDays(r.inicio, 7);
+  return { ...r, modo, ref, anterior, proximo };
+}
+
+async function vinculosDoProfessor(professorId) {
+  return (await db.all(`
+    SELECT v.*, al.nome AS aluno_nome FROM vinculos v JOIN alunos al ON al.id = v.aluno_id
+    WHERE v.professor_id = ? ORDER BY al.nome, v.disciplina`, professorId));
+}
+
+// Grava (ou atualiza) um relatório e calcula os valores conforme o vínculo
+async function salvarRelatorio({ id, vinculo, professorNome, dados }) {
+  const ch = U.chMinutos(dados.hora_inicio, dados.hora_fim);
+  const vr = U.valorPorCH(vinculo.valor_hora_responsavel, ch);
+  const vp = U.valorPorCH(vinculo.valor_hora_professor, ch);
+  const aluno = (await db.get('SELECT nome FROM alunos WHERE id = ?', vinculo.aluno_id));
+  const campos = {
+    vinculo_id: vinculo.id,
+    aula_id: dados.aula_id || null,
+    professor_nome: professorNome,
+    aluno_nome: aluno.nome,
+    disciplina: dados.disciplina || vinculo.disciplina,
+    data: dados.data,
+    hora_inicio: dados.hora_inicio,
+    hora_fim: dados.hora_fim,
+    ch_minutos: ch,
+    aulas_label: dados.aulas_label || null,
+    assunto: dados.assunto || '',
+    desenvolvimento: dados.desenvolvimento || '',
+    desempenho: dados.desempenho || '',
+    valor_hora_responsavel: vinculo.valor_hora_responsavel,
+    valor_hora_professor: vinculo.valor_hora_professor,
+    valor_responsavel: vr,
+    valor_professor: vp,
+  };
+  let relId = id;
+  if (id) {
+    const sets = Object.keys(campos).map(k => `${k} = @${k}`).join(', ');
+      (await db.run(`UPDATE relatorios SET ${sets}, atualizado_em = datetime('now','-3 hours') WHERE id = @id`, { ...campos, id }));
+    } else {
+      const cols = Object.keys(campos);
+      relId = (await db.run(`INSERT INTO relatorios (${cols.join(',')}) VALUES (${cols.map(c => '@' + c).join(',')})`, campos)).lastInsertRowid;
+    }
+  if (campos.aula_id) await db.run("UPDATE aulas SET status = 'realizada' WHERE id = ?", campos.aula_id);
+  return relId;
+}
+
+/**
+ * Grade semanal de um aluno vista por um professor.
+ * Aulas do próprio professor aparecem com detalhes; aulas com outros professores
+ * aparecem apenas como "Indisponível" (sem revelar quem dá a aula).
+ * As disponibilidades do professor aparecem como "Disponível" quando o aluno está livre.
+ */
+async function gradeAlunoParaProfessor(alunoId, professorId, inicioSemana) {
+  const fim = U.addDays(inicioSemana, 6);
+  const aulas = await listarAulas({ alunoId, inicio: inicioSemana, fim, incluirCanceladas: false });
+  const disp = (await db.all('SELECT * FROM disponibilidades WHERE professor_id = ? ORDER BY hora_inicio', professorId));
+  const dias = [];
+  for (let i = 0; i < 7; i++) {
+    const data = U.addDays(inicioSemana, i);
+    const dow = U.parseDate(data).getUTCDay();
+    const doDia = aulas.filter(a => a.data === data);
+    const itens = doDia.map(a => a.professor_id === professorId
+      ? { tipo: 'minha', inicio: a.hora_inicio, fim: a.hora_fim, texto: `Sua aula – ${a.disciplina}`, status: a.status }
+      : { tipo: 'indisponivel', inicio: a.hora_inicio, fim: a.hora_fim, texto: 'Indisponível' });
+    for (const d of disp.filter(d => d.dia_semana === dow)) {
+      const conflito = doDia.some(a => a.hora_inicio < d.hora_fim && a.hora_fim > d.hora_inicio);
+      if (!conflito) itens.push({ tipo: 'disponivel', inicio: d.hora_inicio, fim: d.hora_fim, texto: 'Disponível' });
+    }
+    itens.sort((a, b) => a.inicio.localeCompare(b.inicio));
+    dias.push({ data, nome: U.DIAS[dow], itens });
+  }
+  return dias;
+}
+
+// Sugestão do cabeçalho "Aula 03 do mês 11" (contagem do mês para o mesmo aluno e professor)
+async function sugerirRotulo(vinculoId, data) {
+  const mes = data.slice(0, 7);
+  const n = (await db.get("SELECT COUNT(*) n FROM relatorios WHERE vinculo_id = ? AND substr(data,1,7) = ?", vinculoId, mes)).n + 1;
+  return `Aula ${U.pad(n)} do mês ${mes.slice(5, 7)}`;
+}
+
+module.exports = { gradeAlunoParaProfessor, sugerirRotulo, listarAulas, obterAula, periodo, vinculosDoProfessor, salvarRelatorio };

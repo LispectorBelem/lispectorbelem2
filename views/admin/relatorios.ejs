@@ -1,0 +1,27 @@
+<%- include('../partials/topo', { titulo: 'Relatórios' }) %>
+<h1>Relatórios de aula</h1>
+<form method="get" class="cartao linha" style="align-items:end">
+  <label>Professor<select name="professor"><option value="">Todos</option><% for (const p of professores) { %><option value="<%= p.id %>" <%= Number(query.professor) === p.id ? 'selected' : '' %>><%= p.nome_completo %></option><% } %></select></label>
+  <label>Aluno<select name="aluno"><option value="">Todos</option><% for (const a of alunos) { %><option value="<%= a.id %>" <%= Number(query.aluno) === a.id ? 'selected' : '' %>><%= a.nome %></option><% } %></select></label>
+  <label>Mês<input type="month" name="mes" value="<%= query.mes || '' %>"></label>
+  <div style="margin-bottom:12px"><button class="btn">Filtrar</button></div>
+</form>
+<div class="cartao">
+<% if (!lista.length) { %><p class="vazio">Nenhum relatório.</p><% } else { %>
+<div class="tabela-wrap"><table>
+  <tr><th>Data</th><th>Professor</th><th>Aluno</th><th>Disciplina</th><th class="num">CH</th><th class="num">Responsável</th><th class="num">Professor</th><th></th></tr>
+  <% for (const r of lista) { %>
+    <tr><td><%= U.fmtData(r.data) %></td><td><%= r.professor_nome %></td><td><%= r.aluno_nome %></td><td><%= r.disciplina %></td><td class="num"><%= U.fmtCH(r.ch_minutos) %></td>
+      <td class="num"><%= U.fmtMoeda(r.valor_responsavel) %><br>
+        <form method="post" action="/adm/relatorios/<%= r.id %>/pago"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="quem" value="responsavel"><input type="hidden" name="valor" value="<%= r.pago_responsavel ? 0 : 1 %>"><input type="hidden" name="voltar" value="/adm/relatorios">
+          <button class="tag <%= r.pago_responsavel ? 'tag-pago' : 'tag-aberto' %>" style="border:0;cursor:pointer" title="Clique para alternar"><%= r.pago_responsavel ? 'Pago' : 'Em aberto' %></button></form></td>
+      <td class="num"><%= U.fmtMoeda(r.valor_professor) %><br>
+        <form method="post" action="/adm/relatorios/<%= r.id %>/pago"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="quem" value="professor"><input type="hidden" name="valor" value="<%= r.pago_professor ? 0 : 1 %>"><input type="hidden" name="voltar" value="/adm/relatorios">
+          <button class="tag <%= r.pago_professor ? 'tag-pago' : 'tag-aberto' %>" style="border:0;cursor:pointer" title="Clique para alternar"><%= r.pago_professor ? 'Repassado' : 'A repassar' %></button></form></td>
+      <td><div class="acoes"><a class="btn btn-peq" href="/relatorios/<%= r.id %>">Ver</a><a class="btn btn-peq" href="/adm/relatorios/<%= r.id %>/editar">Editar</a>
+        <%- include('../partials/excluir', { tipo: 'relatorio', id: r.id, aviso: 'Excluir este relatório? O valor lançado também será removido.' }) %></div></td></tr>
+  <% } %>
+</table></div>
+<% } %>
+</div>
+<%- include('../partials/rodape') %>

@@ -1,0 +1,11 @@
+<%- include('../partials/topo', { titulo: 'Meu perfil' }) %>
+<h1>Meu perfil</h1>
+<form method="post" action="/professor/perfil?_csrf=<%= csrf %>" enctype="multipart/form-data" class="cartao estreito" style="max-width:620px">
+  <div class="perfil-topo"><img class="foto" src="/arquivos/foto/<%= p.user_id %>" alt="Foto"><div><strong><%= p.nome_completo %></strong><br><small>O nome completo é definido pela coordenação e aparece fixo nos relatórios.</small></div></div>
+  <label>Nome completo<input value="<%= p.nome_completo %>" readonly></label>
+  <label>Disciplinas<input name="disciplinas" value="<%= p.disciplinas || '' %>" placeholder="Ex.: Matemática, Física"></label>
+  <label>Data de aniversário<input type="date" name="aniversario" value="<%= p.aniversario || '' %>"></label>
+  <label>Trocar foto (JPG, PNG ou WEBP)<input type="file" name="foto" accept=".jpg,.jpeg,.png,.webp"></label>
+  <button class="btn btn-pri">Salvar</button>
+</form>
+<%- include('../partials/rodape') %>

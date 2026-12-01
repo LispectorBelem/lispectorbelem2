@@ -1,0 +1,12 @@
+<div class="periodo">
+  <div class="seg">
+    <a class="<%= per.modo === 'semana' ? 'ativo' : '' %>" href="?modo=semana&ref=<%= per.ref %><%= typeof extra !== 'undefined' ? extra : '' %>">Semana</a>
+    <a class="<%= per.modo === 'mes' ? 'ativo' : '' %>" href="?modo=mes&ref=<%= per.ref %><%= typeof extra !== 'undefined' ? extra : '' %>">Mês</a>
+  </div>
+  <div class="nav-per">
+    <a href="?modo=<%= per.modo %>&ref=<%= per.anterior %><%= typeof extra !== 'undefined' ? extra : '' %>" aria-label="Anterior">‹</a>
+    <strong><%= per.modo === 'mes' ? ['Janeiro','Fevereiro','Março','Abril','Maio','Junho','Julho','Agosto','Setembro','Outubro','Novembro','Dezembro'][Number(per.inicio.slice(5,7))-1] + ' de ' + per.inicio.slice(0,4) : U.fmtData(per.inicio) + ' a ' + U.fmtData(per.fim) %></strong>
+    <a href="?modo=<%= per.modo %>&ref=<%= per.proximo %><%= typeof extra !== 'undefined' ? extra : '' %>" aria-label="Próximo">›</a>
+    <a class="hoje" href="?modo=<%= per.modo %><%= typeof extra !== 'undefined' ? extra : '' %>">Hoje</a>
+  </div>
+</div>

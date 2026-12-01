@@ -1,0 +1,14 @@
+<%- include('../partials/topo', { titulo: 'Relatórios' }) %>
+<h1>Relatórios de aula</h1>
+<div class="cartao">
+<% if (!lista.length) { %><p class="vazio">Nenhum relatório disponível ainda.</p><% } else { %>
+<div class="tabela-wrap"><table>
+  <tr><th>Data</th><th>Aluno</th><th>Disciplina</th><th>Professor(a)</th><th>CH</th><th></th></tr>
+  <% for (const r of lista) { %>
+    <tr><td><%= U.fmtData(r.data) %></td><td><%= r.aluno_nome %></td><td><%= r.disciplina %></td><td><%= r.professor_nome %></td><td><%= U.fmtCH(r.ch_minutos) %></td>
+      <td class="acoes"><a class="btn btn-peq" href="/relatorios/<%= r.id %>">Visualizar</a><a class="btn btn-peq btn-pri" href="/relatorios/<%= r.id %>?baixar=1">Baixar</a></td></tr>
+  <% } %>
+</table></div>
+<% } %>
+</div>
+<%- include('../partials/rodape') %>

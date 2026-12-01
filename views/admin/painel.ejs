@@ -1,0 +1,21 @@
+<%- include('../partials/topo', { titulo: 'Painel' }) %>
+<h1>Painel da administração</h1>
+<div class="grade">
+  <a class="kpi" href="/adm/professores" style="text-decoration:none"><b><%= totais.professores %></b><span>Professores</span></a>
+  <a class="kpi" href="/adm/responsaveis" style="text-decoration:none"><b><%= totais.responsaveis %></b><span>Responsáveis</span></a>
+  <a class="kpi" href="/adm/alunos" style="text-decoration:none"><b><%= totais.alunos %></b><span>Alunos</span></a>
+  <a class="kpi" href="/adm/agenda" style="text-decoration:none"><b><%= totais.naoConfirmadas %></b><span>Aulas a confirmar</span></a>
+  <a class="kpi" href="/adm/financeiro" style="text-decoration:none"><b><%= U.fmtMoeda(totais.aReceber) %></b><span>A receber dos responsáveis</span></a>
+  <a class="kpi" href="/adm/financeiro" style="text-decoration:none"><b><%= U.fmtMoeda(totais.aRepassar) %></b><span>A repassar aos professores</span></a>
+  <a class="kpi" href="/adm/atestados" style="text-decoration:none"><b><%= totais.atestados %></b><span>Atestados (últimos 7 dias)</span></a>
+</div>
+<div class="cartao">
+  <div class="cab"><h2 style="margin:0">Aulas desta semana (<%= U.fmtData(sem.inicio) %> a <%= U.fmtData(sem.fim) %>)</h2><a class="btn btn-pri" href="/adm/agenda">Abrir agenda</a></div>
+  <% if (!aulas.length) { %><p class="vazio">Nenhuma aula agendada nesta semana.</p><% } else { %>
+  <div class="tabela-wrap"><table>
+    <tr><th>Data</th><th>Horário</th><th>Professor</th><th>Aluno</th><th>Disciplina</th><th>Situação</th></tr>
+    <% for (const a of aulas) { %><tr><td><%= U.diaSemana(a.data) %>, <%= U.fmtData(a.data) %></td><td><%= a.hora_inicio %>–<%= a.hora_fim %></td><td><%= a.professor_nome %></td><td><%= a.aluno_nome %></td><td><%= a.disciplina %></td><td><%- include('../partials/status', { s: a.status }) %></td></tr><% } %>
+  </table></div>
+  <% } %>
+</div>
+<%- include('../partials/rodape') %>

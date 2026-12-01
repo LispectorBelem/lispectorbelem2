@@ -1,0 +1,18 @@
+// Configuração da Cloudflare Workers (site + banco D1 + arquivos R2).
+// Antes do primeiro deploy, cole o "Database ID" do seu banco D1 em database_id (veja DEPLOY.md).
+{
+  "name": "lispector-belem",
+  "main": "src/worker.js",
+  "compatibility_date": "2025-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "build": { "command": "npm run build" },
+  "assets": { "directory": "./public" },
+  "d1_databases": [
+    { "binding": "DB", "database_name": "lispector", "database_id": "COLE-AQUI-O-DATABASE-ID" }
+  ],
+  "r2_buckets": [
+    { "binding": "ARQUIVOS", "bucket_name": "lispector-arquivos" }
+  ],
+  "vars": { "NODE_ENV": "production" },
+  "observability": { "enabled": true }
+}

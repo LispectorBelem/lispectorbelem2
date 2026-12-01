@@ -1,0 +1,14 @@
+<%- include('../partials/topo', { titulo: 'Relatórios' }) %>
+<div class="cab"><h1>Meus relatórios</h1><a class="btn btn-pri" href="/professor/relatorios/novo">+ Novo relatório</a></div>
+<div class="cartao">
+<% if (!lista.length) { %><p class="vazio">Nenhum relatório ainda.</p><% } else { %>
+<div class="tabela-wrap"><table>
+  <tr><th>Data</th><th>Aluno</th><th>Disciplina</th><th>Horário</th><th>CH</th><th></th></tr>
+  <% for (const r of lista) { %>
+    <tr><td><%= U.fmtData(r.data) %></td><td><%= r.aluno_nome %></td><td><%= r.disciplina %></td><td><%= r.hora_inicio %>–<%= r.hora_fim %></td><td><%= U.fmtCH(r.ch_minutos) %></td>
+      <td class="acoes"><a href="/relatorios/<%= r.id %>">Ver</a> · <a href="/professor/relatorios/<%= r.id %>/editar">Editar</a> · <a href="/relatorios/<%= r.id %>?baixar=1">PDF</a></td></tr>
+  <% } %>
+</table></div>
+<% } %>
+</div>
+<%- include('../partials/rodape') %>

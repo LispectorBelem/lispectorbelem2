@@ -1,0 +1,21 @@
+<%- include('../partials/topo', { titulo: 'Pagamentos' }) %>
+<h1>Pagamentos</h1>
+<div class="grade">
+  <div class="kpi"><b style="color:var(--vermelho)"><%= U.fmtMoeda(devendo) %></b><span>Total em aberto</span></div>
+  <div class="kpi"><b><%= U.fmtMoeda(pago) %></b><span>Já pago</span></div>
+</div>
+<div class="cartao">
+  <h2 style="margin-top:0">Aulas que ocorreram</h2>
+  <% if (!lista.length) { %><p class="vazio">Nenhuma aula registrada ainda.</p><% } else { %>
+  <div class="tabela-wrap"><table>
+    <tr><th>Data</th><th>Aluno</th><th>Disciplina</th><th>Horário</th><th class="num">CH</th><th class="num">Valor (hora)</th><th class="num">Total</th><th>Situação</th></tr>
+    <% for (const x of lista) { %>
+      <tr><td><%= U.fmtData(x.data) %></td><td><%= x.aluno_nome %></td><td><%= x.disciplina %></td><td><%= x.hora_inicio %>–<%= x.hora_fim %></td>
+        <td class="num"><%= U.fmtCH(x.ch_minutos) %></td><td class="num"><%= U.fmtMoeda(x.valor_hora_responsavel) %></td><td class="num"><%= U.fmtMoeda(x.valor_responsavel) %></td>
+        <td><span class="tag <%= x.pago_responsavel ? 'tag-pago' : 'tag-aberto' %>"><%= x.pago_responsavel ? 'Pago' : 'Em aberto' %></span></td></tr>
+    <% } %>
+  </table></div>
+  <% } %>
+  <p class="dica">Dúvidas sobre valores? Use a página <a href="/responsavel/solicitacoes">Solicitações</a>.</p>
+</div>
+<%- include('../partials/rodape') %>

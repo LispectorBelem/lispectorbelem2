@@ -1,0 +1,29 @@
+<%- include('../partials/topo', { titulo: 'Disponibilidade' }) %>
+<h1>Minha disponibilidade</h1>
+<p class="dica">Informe os dias e horários em que você pode dar aula. A coordenação usa isso para agendar.</p>
+<div class="dois">
+  <form method="post" action="/professor/disponibilidade" class="cartao">
+    <input type="hidden" name="_csrf" value="<%= csrf %>">
+    <h2 style="margin-top:0">Adicionar horário</h2>
+    <fieldset><legend>Dias</legend><div class="opcoes">
+      <% [1,2,3,4,5,6,0].forEach(d => { %><label><input type="checkbox" name="dia_semana" value="<%= d %>"><%= U.DIAS[d] %></label><% }) %>
+    </div></fieldset>
+    <div class="linha">
+      <label>Das<input type="time" name="hora_inicio" required></label>
+      <label>Até<input type="time" name="hora_fim" required></label>
+    </div>
+    <button class="btn btn-pri">Adicionar</button>
+  </form>
+  <div class="cartao">
+    <h2 style="margin-top:0">Horários informados</h2>
+    <% if (!lista.length) { %><p class="vazio">Nenhum horário informado.</p><% } else { %>
+    <table>
+      <% for (const d of lista) { %>
+        <tr><td><%= U.DIAS[d.dia_semana] %></td><td><%= d.hora_inicio %>–<%= d.hora_fim %></td>
+          <td class="num"><form method="post" action="/professor/disponibilidade/<%= d.id %>/excluir"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn btn-peq btn-perigo">Remover</button></form></td></tr>
+      <% } %>
+    </table>
+    <% } %>
+  </div>
+</div>
+<%- include('../partials/rodape') %>

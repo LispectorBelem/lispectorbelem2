@@ -1,0 +1,17 @@
+<%- include('../partials/topo', { titulo: 'Professores' }) %>
+<div class="cab"><h1>Professores</h1><a class="btn btn-pri" href="/adm/professores/novo">+ Cadastrar professor</a></div>
+<div class="cartao">
+<% if (!lista.length) { %><p class="vazio">Nenhum professor cadastrado.</p><% } else { %>
+<div class="tabela-wrap"><table>
+  <tr><th></th><th>Nome completo</th><th>Login</th><th>Disciplinas</th><th>Aniversário</th><th>Telefone</th><th></th></tr>
+  <% for (const p of lista) { %>
+    <tr><td><img class="foto" style="width:40px;height:40px;border-width:1px" src="/arquivos/foto/<%= p.id %>" alt=""></td>
+      <td><a href="/adm/professores/<%= p.id %>"><%= p.nome_completo %></a></td><td><%= p.username %></td><td><%= p.disciplinas %></td>
+      <td><%= p.aniversario ? U.fmtData(p.aniversario).slice(0,5) : '' %></td><td><%= p.telefone || '' %></td>
+      <td class="acoes"><a class="btn btn-peq" href="/adm/professores/<%= p.id %>">Editar</a>
+        <%- include('../partials/excluir', { tipo: 'professor', id: p.id, aviso: 'Excluir o professor ' + p.nome_completo + '? Os vínculos, aulas e relatórios dele também serão apagados.' }) %></td></tr>
+  <% } %>
+</table></div>
+<% } %>
+</div>
+<%- include('../partials/rodape') %>

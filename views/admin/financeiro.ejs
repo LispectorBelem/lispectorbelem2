@@ -1,0 +1,20 @@
+<%- include('../partials/topo', { titulo: 'Financeiro' }) %>
+<h1>Financeiro</h1>
+<div class="dois">
+  <div class="cartao"><h2 style="margin-top:0">Responsáveis</h2>
+    <% if (!responsaveis.length) { %><p class="vazio">Nada lançado ainda.</p><% } else { %>
+    <div class="tabela-wrap"><table><tr><th>Responsável</th><th class="num">Aulas</th><th class="num">Em aberto</th><th class="num">Pago</th><th></th></tr>
+      <% for (const x of responsaveis) { %><tr><td><%= x.nome %><% if (x.telefone) { %><br><small><%= x.telefone %></small><% } %></td><td class="num"><%= x.n %></td><td class="num"><%= U.fmtMoeda(x.devendo) %></td><td class="num"><%= U.fmtMoeda(x.pago) %></td>
+        <td><% if (x.devendo > 0) { %><form method="post" action="/adm/financeiro/quitar" onsubmit="return confirm('Marcar todas as aulas em aberto de <%= x.nome %> como pagas?')"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="quem" value="responsavel"><input type="hidden" name="id" value="<%= x.id %>"><button class="btn btn-peq">Quitar tudo</button></form><% } %></td></tr><% } %>
+    </table></div><% } %>
+  </div>
+  <div class="cartao"><h2 style="margin-top:0">Professores</h2>
+    <% if (!professores.length) { %><p class="vazio">Nada lançado ainda.</p><% } else { %>
+    <div class="tabela-wrap"><table><tr><th>Professor</th><th class="num">CH</th><th class="num">A repassar</th><th class="num">Repassado</th><th></th></tr>
+      <% for (const x of professores) { %><tr><td><%= x.nome_completo %></td><td class="num"><%= U.fmtCH(x.ch) %></td><td class="num"><%= U.fmtMoeda(x.a_repassar) %></td><td class="num"><%= U.fmtMoeda(x.repassado) %></td>
+        <td><% if (x.a_repassar > 0) { %><form method="post" action="/adm/financeiro/quitar" onsubmit="return confirm('Marcar todo o saldo de <%= x.nome_completo %> como repassado?')"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="quem" value="professor"><input type="hidden" name="id" value="<%= x.id %>"><button class="btn btn-peq">Repassar tudo</button></form><% } %></td></tr><% } %>
+    </table></div><% } %>
+  </div>
+</div>
+<p class="dica">Para marcar aula por aula, use a página <a href="/adm/relatorios">Relatórios</a>.</p>
+<%- include('../partials/rodape') %>
