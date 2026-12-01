@@ -1,0 +1,23 @@
+<%- include('../partials/topo', { titulo: 'Agenda no celular' }) %>
+<h1>Minhas aulas no Google Agenda ou no celular</h1>
+<div class="aviso aviso-info">Adicione uma vez e suas aulas aparecem sozinhas na agenda do celular, com lembrete 1 hora antes. Aulas novas, remarcadas ou canceladas se atualizam sozinhas (o Google pode levar algumas horas para atualizar).</div>
+<div class="dois">
+  <div class="cartao">
+    <h2 style="margin-top:0">Android / Google Agenda</h2>
+    <p><a class="btn btn-pri" href="<%= google %>" target="_blank" rel="noopener">Adicionar ao Google Agenda</a></p>
+    <p class="dica">Se o botão não funcionar: no computador, abra o Google Agenda → ao lado de "Outras agendas" clique em <b>+</b> → <b>Do URL</b> → cole o link abaixo → <b>Adicionar agenda</b>.</p>
+  </div>
+  <div class="cartao">
+    <h2 style="margin-top:0">iPhone</h2>
+    <p><a class="btn btn-pri" href="<%= webcal %>">Adicionar à agenda do iPhone</a></p>
+    <p class="dica">Toque no botão e depois em <b>Assinar</b>. Ou: Ajustes → Calendário → Contas → Adicionar Conta → Outra → <b>Adicionar Calendário Assinado</b> → cole o link abaixo.</p>
+  </div>
+</div>
+<div class="cartao">
+  <h2 style="margin-top:0">Seu link</h2>
+  <p><input id="link-cal" value="<%= https %>" readonly onclick="this.select()"></p>
+  <p><button type="button" class="btn btn-peq" onclick="navigator.clipboard.writeText(document.getElementById('link-cal').value).then(() => { this.textContent = 'Copiado!'; })">Copiar link</button></p>
+  <p class="dica">Este link é só seu: não compartilhe. Se alguém pegou o link, crie um novo (o antigo para de funcionar).</p>
+  <form method="post" action="/professor/calendario/novo" onsubmit="return confirm('Criar um link novo? O antigo para de funcionar e você terá que adicionar de novo.')"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn btn-peq btn-perigo">Criar link novo</button></form>
+</div>
+<%- include('../partials/rodape') %>

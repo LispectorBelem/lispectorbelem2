@@ -60,6 +60,11 @@ app.use(async (req, res, next) => {
 app.use(carregarUsuario);
 app.use(flash);
 app.use(csrf);
+// Renova as aulas fixas na agenda (no máximo a cada 30 minutos)
+app.use(async (req, res, next) => {
+  if (req.user && req.method === 'GET') await require('./services').gerarAulasFixas();
+  next();
+});
 // Avisos pendentes (ex.: correção de CH): aparecem em todas as páginas até clicar em "Ciente"
 app.use(async (req, res, next) => {
   res.locals.avisos = req.user && req.method === 'GET'
@@ -173,6 +178,30 @@ app.get('/relatorios/:id', exigirLogin, async (req, res) => {
   if (!r || !podeVerRelatorio(req.user, r)) return res.status(404).render('erro', { titulo: 'Relatório não encontrado', mensagem: '' });
   res.render('relatorio-ver', { r, baixar: !!req.query.baixar });
 });
+// ---------- Agenda do professor para Google Agenda / celular (link secreto, sem login) ----------
+app.get('/calendario/:arquivo', async (req, res) => {
+  const token = String(req.params.arquivo).replace(/\.ics$/, '');
+  if (!/^[a-f0-9]{32,64}$/.test(token)) return res.sendStatus(404);
+  const prof = await db.get('SELECT user_id, nome_completo FROM professores WHERE cal_token = ?', token);
+  if (!prof) return res.sendStatus(404);
+  const S = require('./services');
+  const aulas = await S.listarAulas({ professorId: prof.user_id, inicio: U.addDays(U.hoje(), -30), fim: U.addDays(U.hoje(), 120), incluirCanceladas: false });
+  const agora = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const linhas = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Lispector Belem//Agenda//PT-BR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+    'X-WR-CALNAME:' + U.icsTexto('Aulas Lispector – ' + prof.nome_completo), 'X-WR-TIMEZONE:America/Belem', 'REFRESH-INTERVAL;VALUE=DURATION:PT6H'];
+  for (const a of aulas) {
+    linhas.push('BEGIN:VEVENT', `UID:aula-${a.id}@lispectorbelem`, 'DTSTAMP:' + agora,
+      'DTSTART:' + U.icsData(a.data, a.hora_inicio), 'DTEND:' + U.icsData(a.data, a.hora_fim),
+      'SUMMARY:' + U.icsTexto(`Aula: ${a.aluno_nome} (${a.disciplina})${a.status === 'nao_confirmada' ? ' – a confirmar' : ''}`),
+      'DESCRIPTION:' + U.icsTexto(`Lispector Belém – ${U.STATUS[a.status]}`),
+      'BEGIN:VALARM', 'ACTION:DISPLAY', 'DESCRIPTION:' + U.icsTexto('Aula em 1 hora'), 'TRIGGER:-PT1H', 'END:VALARM', 'END:VEVENT');
+  }
+  linhas.push('END:VCALENDAR');
+  res.set('Content-Type', 'text/calendar; charset=utf-8');
+  res.set('Cache-Control', 'private, max-age=900');
+  res.send(linhas.join('\r\n') + '\r\n');
+});
+
 // ---------- Portais ----------
 app.use('/adm', require('./routes/admin'));
 app.use('/professor', require('./routes/professor'));

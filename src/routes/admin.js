@@ -103,7 +103,9 @@ r.get('/responsaveis/:id', async (req, res) => {
   const u = (await db.get("SELECT * FROM users WHERE id = ? AND role = 'responsavel'", req.params.id));
   if (!u) return res.redirect('/adm/responsaveis');
   const alunos = (await db.all('SELECT * FROM alunos WHERE responsavel_id = ? ORDER BY nome', u.id));
-  res.render('admin/responsavel-form', { u, erro: null, alunos });
+  const sem = U.semanaDe(/^\d{4}-\d{2}-\d{2}$/.test(req.query.ref || '') ? req.query.ref : U.hoje());
+  const aulasSemana = await S.listarAulas({ responsavelId: u.id, inicio: sem.inicio, fim: sem.fim });
+  res.render('admin/responsavel-form', { u, erro: null, alunos, sem, aulasSemana });
 });
 r.post('/responsaveis/:id', async (req, res) => {
   const id = Number(req.params.id), b = req.body;
@@ -149,7 +151,10 @@ r.get('/alunos/:id', async (req, res) => {
   const responsaveis = (await db.all("SELECT id, nome FROM users WHERE role = 'responsavel' ORDER BY nome"));
   const vinculos = (await db.all(`SELECT v.*, p.nome_completo AS professor_nome FROM vinculos v JOIN professores p ON p.user_id = v.professor_id WHERE v.aluno_id = ? ORDER BY p.nome_completo`, a.id));
   const professores = (await db.all('SELECT user_id AS id, nome_completo FROM professores ORDER BY nome_completo'));
-  res.render('admin/aluno-form', { a, responsaveis, vinculos, professores, erro: null });
+  const sem = U.semanaDe(/^\d{4}-\d{2}-\d{2}$/.test(req.query.ref || '') ? req.query.ref : U.hoje());
+  const aulasSemana = await S.listarAulas({ alunoId: a.id, inicio: sem.inicio, fim: sem.fim });
+  const fixas = await S.listarFixas({ alunoId: a.id });
+  res.render('admin/aluno-form', { a, responsaveis, vinculos, professores, erro: null, sem, aulasSemana, fixas });
 });
 r.post('/alunos/:id', async (req, res) => {
   const id = Number(req.params.id);
@@ -220,8 +225,15 @@ r.post('/excluir/:tipo/:id', async (req, res) => {
     req.flash('ok', 'Vínculo removido.');
     return res.redirect(v ? '/adm/alunos/' + v.aluno_id : '/adm/alunos');
   } else if (tipo === 'aula') {
-    (await db.run('DELETE FROM aulas WHERE id = ?', id));
-    req.flash('ok', 'Aula excluída.');
+    const a = await db.get('SELECT fixa_id FROM aulas WHERE id = ?', id);
+    if (a && a.fixa_id) {
+      // Aula fixa: fica como cancelada (se fosse apagada, voltaria na próxima renovação)
+      await db.run("UPDATE aulas SET status = 'cancelada', cancelado_por = ?, cancelado_em = datetime('now','-3 hours') WHERE id = ?", req.user.id, id);
+      req.flash('ok', 'Esta é uma aula fixa: ela foi cancelada só neste dia. Para parar todas, use "Suspender" na aula fixa.');
+    } else {
+      (await db.run('DELETE FROM aulas WHERE id = ?', id));
+      req.flash('ok', 'Aula excluída.');
+    }
     return res.redirect(voltar(req.body.voltar, '/adm/agenda'));
   } else if (tipo === 'relatorio') {
     const rel = await db.get('SELECT * FROM relatorios WHERE id = ?', id);
@@ -254,15 +266,28 @@ r.get('/agenda', async (req, res) => {
   const professores = (await db.all('SELECT user_id AS id, nome_completo FROM professores ORDER BY nome_completo'));
   const vinculos = (await db.all(`SELECT v.id, v.disciplina, a.nome AS aluno_nome, p.nome_completo AS professor_nome FROM vinculos v
     JOIN alunos a ON a.id = v.aluno_id JOIN professores p ON p.user_id = v.professor_id ORDER BY p.nome_completo, a.nome`));
-  res.render('admin/agenda', { per, aulas, professores, professorId, vinculos, query: req.query });
+  const fixas = await S.listarFixas({ professorId });
+  res.render('admin/agenda', { per, aulas, professores, professorId, vinculos, query: req.query, fixas });
 });
 r.post('/aulas', async (req, res) => {
   const b = req.body;
   const v = (await db.get('SELECT * FROM vinculos WHERE id = ?', b.vinculo_id));
   const ok = v && /^\d{4}-\d{2}-\d{2}$/.test(b.data || '') && /^\d{2}:\d{2}$/.test(b.hora_inicio || '') && /^\d{2}:\d{2}$/.test(b.hora_fim || '') && b.hora_fim > b.hora_inicio;
   if (!ok) { req.flash('erro', 'Preencha aluno/professor, data e horários (fim depois do início).'); return res.redirect('/adm/agenda?ref=' + (b.data || '')); }
-  const semanas = Math.min(Math.max(parseInt(b.repetir, 10) || 1, 1), 52);
   const status = b.status === 'confirmada' ? 'confirmada' : 'nao_confirmada';
+  if (b.fixa === '1') {
+    const dow = U.parseDate(b.data).getUTCDay();
+    if (await db.get('SELECT 1 AS x FROM fixas WHERE vinculo_id = ? AND dia_semana = ? AND hora_inicio = ? AND ativa = 1', v.id, dow, b.hora_inicio)) {
+      req.flash('erro', 'Já existe uma aula fixa ativa igual a esta (mesmo aluno, professor, dia e horário).');
+      return res.redirect('/adm/agenda?ref=' + b.data);
+    }
+    await db.run('INSERT INTO fixas (vinculo_id, dia_semana, hora_inicio, hora_fim, inicio, confirmada, observacao) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      v.id, U.parseDate(b.data).getUTCDay(), b.hora_inicio, b.hora_fim, b.data, status === 'confirmada' ? 1 : 0, txt(b.observacao) || null);
+    await S.gerarAulasFixas(true);
+    req.flash('ok', `Aula fixa criada: toda ${U.diaSemana(b.data).toLowerCase()}, das ${b.hora_inicio} às ${b.hora_fim}. Ela se renova sozinha até você suspender.`);
+    return res.redirect('/adm/agenda?ref=' + b.data);
+  }
+  const semanas = Math.min(Math.max(parseInt(b.repetir, 10) || 1, 1), 52);
   const itens = [];
   for (let i = 0; i < semanas; i++) {
     itens.push(['INSERT INTO aulas (vinculo_id, data, hora_inicio, hora_fim, status, observacao) VALUES (?, ?, ?, ?, ?, ?)',
@@ -294,11 +319,35 @@ r.post('/aulas/:id', async (req, res) => {
   res.redirect(voltar(b.voltar, '/adm/agenda'));
 });
 
+// ---------- Aulas fixas ----------
+r.post('/fixas/:id/:acao', async (req, res) => {
+  const id = Number(req.params.id);
+  const volta = voltar(req.body.voltar, '/adm/agenda');
+  const acoes = {
+    confirmar: [() => S.confirmarFixas([id]), 'Aula fixa confirmada: as próximas aulas ficam confirmadas.'],
+    suspender: [() => S.suspenderFixas([id], req.user.id), 'Aula fixa suspensa: as próximas aulas foram canceladas.'],
+    reativar: [() => S.reativarFixas([id]), 'Aula fixa reativada: as próximas semanas voltaram para a agenda.'],
+    encerrar: [async () => { await S.suspenderFixas([id], req.user.id); await db.run('DELETE FROM fixas WHERE id = ?', id); }, 'Aula fixa encerrada.'],
+  };
+  const a = acoes[req.params.acao];
+  if (a) { await a[0](); req.flash('ok', a[1]); }
+  res.redirect(volta);
+});
+r.post('/alunos/:id/fixas/:acao', async (req, res) => {
+  const ids = (await S.listarFixas({ alunoId: Number(req.params.id) })).map(f => f.id);
+  if (req.params.acao === 'suspender') { await S.suspenderFixas(ids, req.user.id); req.flash('ok', 'Todas as aulas fixas do aluno foram suspensas.'); }
+  if (req.params.acao === 'reativar') { await S.reativarFixas(ids); req.flash('ok', 'Todas as aulas fixas do aluno foram reativadas.'); }
+  if (req.params.acao === 'confirmar') { await S.confirmarFixas(ids); req.flash('ok', 'Todas as aulas fixas do aluno foram confirmadas.'); }
+  res.redirect('/adm/alunos/' + Number(req.params.id));
+});
+
 // ---------- Disponibilidades de todos os professores ----------
 r.get('/disponibilidades', async (req, res) => {
-  const lista = (await db.all(`SELECT d.*, p.nome_completo FROM disponibilidades d JOIN professores p ON p.user_id = d.professor_id
-    ORDER BY d.dia_semana, d.hora_inicio, p.nome_completo`));
-  res.render('admin/disponibilidades', { lista });
+  const sem = U.semanaDe(/^\d{4}-\d{2}-\d{2}$/.test(req.query.ref || '') ? req.query.ref : U.hoje());
+  const professorId = Number(req.query.professor) || null;
+  const dias = await S.livresDaSemana(sem.inicio, professorId);
+  const professores = (await db.all('SELECT user_id AS id, nome_completo FROM professores ORDER BY nome_completo'));
+  res.render('admin/disponibilidades', { dias, sem, professores, professorId });
 });
 
 // ---------- Relatórios e financeiro ----------

@@ -23,7 +23,8 @@ r.get('/', async (req, res) => {
   const fixos = (await db.all(`SELECT DISTINCT strftime('%w', a.data) AS dow, a.hora_inicio, a.hora_fim, v.disciplina, p.nome_completo AS professor_nome
     FROM aulas a JOIN vinculos v ON v.id = a.vinculo_id JOIN professores p ON p.user_id = v.professor_id
     WHERE v.aluno_id = ? AND a.status <> 'cancelada' AND a.data >= ? ORDER BY dow, a.hora_inicio`, a.id, U.hoje()));
-  res.render('aluno/inicio', { a, sem, dias, fixos, anterior: U.addDays(sem.inicio, -7), proximo: U.addDays(sem.inicio, 7) });
+  const todasSemana = await S.listarAulas({ alunoId: a.id, inicio: sem.inicio, fim: sem.fim });
+  res.render('aluno/inicio', { a, sem, dias, todasSemana, fixos, anterior: U.addDays(sem.inicio, -7), proximo: U.addDays(sem.inicio, 7) });
 });
 
 module.exports = r;

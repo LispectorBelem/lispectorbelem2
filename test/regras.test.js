@@ -49,3 +49,8 @@ test('prazo semanal do relatório: sábado 14h, ou 21h para quem tem aula no sá
   assert.strictEqual(U.prazoRelatorio('2026-12-01', false).toISOString(), '2026-12-05T17:00:00.000Z'); // 14h em Belém
   assert.strictEqual(U.prazoRelatorio('2026-12-01', true).toISOString(), '2026-12-06T00:00:00.000Z');  // 21h em Belém
 });
+
+test('disponibilidade menos aulas marcadas', () => {
+  assert.deepStrictEqual(U.subtrairHorarios('09:00', '19:00', [['16:00', '17:00']]), [['09:00', '16:00'], ['17:00', '19:00']]);
+  assert.deepStrictEqual(U.subtrairHorarios('09:00', '10:00', [['08:00', '11:00']]), []);
+});

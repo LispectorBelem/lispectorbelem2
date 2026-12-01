@@ -2,6 +2,7 @@
 <% const editando = !!u.id; %>
 <div class="cab"><h1><%= editando ? u.nome : 'Cadastrar responsável' %></h1><a class="btn" href="/adm/responsaveis">Voltar</a></div>
 <% if (erro) { %><div class="aviso aviso-erro"><%= erro %></div><% } %>
+<% if (editando && typeof aulasSemana !== 'undefined') { %><%- include('../partials/planilha', { aulas: aulasSemana, sem, titulo: 'Agenda semanal dos alunos', subtitulo: 'Responsável: ' + u.nome, mostra: 'ambos', navBase: '?' }) %><% } %>
 <div class="dois">
 <form method="post" action="/adm/responsaveis/<%= editando ? u.id : 'novo' %>" class="cartao">
   <input type="hidden" name="_csrf" value="<%= csrf %>">

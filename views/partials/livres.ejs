@@ -1,0 +1,17 @@
+<%# Semana com os horários realmente livres (disponibilidade menos aulas agendadas). Recebe: dias, sem, navBase, mostrarNome %>
+<div class="cab"><h2 style="margin:0">Horários livres na semana</h2>
+  <div class="nav-per"><a href="<%= navBase %>ref=<%= U.addDays(sem.inicio, -7) %>">‹</a><strong><%= U.fmtData(sem.inicio) %> a <%= U.fmtData(sem.fim) %></strong><a href="<%= navBase %>ref=<%= U.addDays(sem.inicio, 7) %>">›</a><a class="hoje" href="<%= navBase %>ref=<%= U.hoje() %>">Hoje</a></div></div>
+<p class="dica">Os horários que já têm aula marcada saem daqui automaticamente.</p>
+<div class="legenda"><span class="l-disp">Livre</span><span class="l-minha">Aula marcada</span></div>
+<div class="semana">
+  <% for (const d of dias) { if (d.nome === 'Domingo' && !d.livres.length && !d.aulas.length) continue; %>
+    <div class="dia <%= d.data === U.hoje() ? 'hoje' : '' %>"><h4><%= d.nome %><small><%= U.fmtData(d.data) %></small></h4>
+      <% const itens = [...d.livres.map(x => ({ ...x, livre: true })), ...(mostrarAulas ? d.aulas.map(a => ({ inicio: a.hora_inicio, fim: a.hora_fim, nome: a.aluno_nome, prof: a.professor_nome, livre: false })) : [])].sort((a, b) => a.inicio.localeCompare(b.inicio)); %>
+      <% if (!itens.length) { %><small class="dica">—</small><% } %>
+      <% for (const x of itens) { %>
+        <% if (x.livre) { %><div class="slot slot-disponivel"><b><%= x.inicio %>–<%= x.fim %></b><%= mostrarNome ? x.nome : 'Livre' %></div>
+        <% } else { %><div class="slot slot-minha"><b><%= x.inicio %>–<%= x.fim %></b><%= x.nome %></div><% } %>
+      <% } %>
+    </div>
+  <% } %>
+</div>

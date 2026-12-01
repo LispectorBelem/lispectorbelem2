@@ -197,3 +197,32 @@ tfoot td { font-weight: 700; background: #f8f9fc; }
   .doc { border: 0; padding: 0; }
   body { background: #fff; }
 }
+
+/* Planilha semanal */
+.planilha { border-collapse: collapse; width: 100%; table-layout: fixed; min-width: 640px; }
+.planilha th, .planilha td { border: 1px solid var(--borda); padding: 6px; vertical-align: top; }
+.planilha thead th { background: var(--azul); color: #fff; text-align: center; font-size: .85rem; text-transform: none; letter-spacing: 0; }
+.planilha thead th small { display: block; font-weight: 400; color: rgba(255,255,255,.85); }
+.planilha thead th.ph-hoje { background: var(--vermelho); }
+.planilha th.ph-hora { text-transform: none; letter-spacing: 0; width: 110px; background: #f4f6fb; color: var(--azul); font-size: .85rem; white-space: nowrap; text-align: left; }
+.planilha thead th.ph-hora { background: var(--azul-2); color: #fff; }
+.planilha td.ph-hoje { background: #fff8f8; }
+.ph-aula { border-left: 4px solid var(--ok); background: #e9f7ef; border-radius: 4px; padding: 4px 6px; margin-bottom: 4px; font-size: .85rem; line-height: 1.25; }
+.ph-aula b { display: block; color: var(--texto); }
+.ph-aula small { color: var(--suave); }
+.ph-nao_confirmada { border-left-color: var(--alerta); background: #fff4de; }
+.ph-realizada { border-left-color: var(--azul-2); background: #e6edfb; }
+.ph-cancelada { border-left-color: #9ca3af; background: #f0f1f4; }
+.ph-cancelada b { text-decoration: line-through; color: #6b7280; }
+.legenda .ph-l-conf::before { background: var(--ok); }
+.legenda .ph-l-nc::before { background: var(--alerta); }
+.legenda .ph-l-real::before { background: var(--azul-2); }
+.legenda .ph-l-canc::before { background: #9ca3af; }
+.planilha-doc { margin-bottom: 16px; }
+@media print {
+  .planilha { min-width: 0; font-size: .8rem; }
+  .planilha thead th { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .ph-aula { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  @page { size: landscape; margin: 10mm; }
+}
+@media print { body.so-planilha main > *:not(.planilha-doc) { display: none !important; } }

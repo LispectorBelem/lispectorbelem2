@@ -21,8 +21,10 @@ const meuVinculo = async (req, id) => (await db.get('SELECT * FROM vinculos WHER
 async function agenda(req, res) {
   const per = S.periodo(req.query);
   const aulas = await S.listarAulas({ professorId: req.user.id, inicio: per.inicio, fim: per.fim });
+  const sem = U.semanaDe(per.ref);
+  const aulasSemana = per.modo === 'semana' ? aulas : await S.listarAulas({ professorId: req.user.id, inicio: sem.inicio, fim: sem.fim });
   res.render('professor/agenda', {
-    per, aulas,
+    per, aulas, sem, aulasSemana,
     confirmadas: aulas.filter(a => a.status === 'confirmada' || a.status === 'realizada'),
     naoConfirmadas: aulas.filter(a => a.status === 'nao_confirmada'),
     canceladas: aulas.filter(a => a.status === 'cancelada'),
@@ -61,7 +63,7 @@ r.get('/relatorios', async (req, res) => {
 async function aulasSemRelatorio(profId) {
   const aulas = (await S.listarAulas({ professorId: profId, inicio: U.addDays(U.hoje(), -60), fim: U.hoje() }))
     .filter(a => a.status !== 'cancelada' && !a.relatorio_id && U.aulaTerminou(a.data, a.hora_fim));
-  for (const a of aulas) a.prazoInfo = await S.prazoDaAula(a);
+  await S.prazosDasAulas(aulas, profId);
   return aulas;
 }
 // Fora do prazo semanal: mostra o pedido de liberação em vez do formulário
@@ -174,6 +176,24 @@ r.post('/liberacoes', async (req, res) => {
   res.redirect('/professor/relatorios');
 });
 
+// ---------- Agenda no Google / celular ----------
+const crypto = require('crypto');
+r.get('/calendario', async (req, res) => {
+  let token = req.prof.cal_token;
+  if (!token) {
+    token = crypto.randomBytes(20).toString('hex');
+    await db.run('UPDATE professores SET cal_token = ? WHERE user_id = ?', token, req.user.id);
+  }
+  const https = `${req.protocol}://${req.get('host')}/calendario/${token}.ics`;
+  const webcal = https.replace(/^https?:/, 'webcal:');
+  res.render('professor/calendario', { https, webcal, google: 'https://calendar.google.com/calendar/r?cid=' + encodeURIComponent(webcal) });
+});
+r.post('/calendario/novo', async (req, res) => {
+  await db.run('UPDATE professores SET cal_token = ? WHERE user_id = ?', crypto.randomBytes(20).toString('hex'), req.user.id);
+  req.flash('ok', 'Novo link criado. O link antigo parou de funcionar: adicione o novo no Google Agenda ou no celular.');
+  res.redirect('/professor/calendario');
+});
+
 // ---------- Contracheque ----------
 r.get('/contracheque', async (req, res) => {
   const mes = U.mesValido(req.query.mes);
@@ -183,7 +203,9 @@ r.get('/contracheque', async (req, res) => {
 // ---------- Disponibilidades ----------
 r.get('/disponibilidade', async (req, res) => {
   const lista = (await db.all('SELECT * FROM disponibilidades WHERE professor_id = ? ORDER BY dia_semana, hora_inicio', req.user.id));
-  res.render('professor/disponibilidade', { lista });
+  const sem = U.semanaDe(/^\d{4}-\d{2}-\d{2}$/.test(req.query.ref || '') ? req.query.ref : U.hoje());
+  const dias = await S.livresDaSemana(sem.inicio, req.user.id);
+  res.render('professor/disponibilidade', { lista, sem, dias });
 });
 r.post('/disponibilidade', async (req, res) => {
   const dias = [].concat(req.body.dia_semana || []).map(Number).filter(d => d >= 0 && d <= 6);

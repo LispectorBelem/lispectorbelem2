@@ -1,5 +1,8 @@
 <%- include('../partials/topo', { titulo: 'Agendamentos' }) %>
 <div class="cab"><h1>Agendamentos</h1><a class="btn btn-pri" href="/professor/relatorios/novo">+ Novo relatório</a></div>
+<%- include('../partials/planilha', { aulas: aulasSemana, sem, titulo: 'Planilha semanal de aulas', subtitulo: 'Prof. ' + prof.nome_completo, mostra: 'aluno', navBase: '?modo=' + per.modo + '&' }) %>
+<p><a class="btn btn-peq" href="/professor/calendario">📅 Colocar minhas aulas na agenda do celular / Google</a></p>
+<h2>Aulas por dia</h2>
 <%- include('../partials/periodo', { per }) %>
 <div class="grade">
   <div class="kpi"><b><%= confirmadas.length %></b><span>Confirmadas</span></div>
@@ -19,7 +22,8 @@
         <td><%- include('../partials/status', { s: a.status }) %></td>
         <td><% if (a.relatorio_id) { %><a href="/relatorios/<%= a.relatorio_id %>">Ver relatório</a>
             <% } else if (a.status !== 'cancelada' && U.aulaTerminou(a.data, a.hora_fim)) { %><a href="/professor/relatorios/novo?aula=<%= a.id %>">Lançar relatório</a>
-            <% } else if (a.status !== 'cancelada') { %><span class="dica">Relatório libera após a aula</span><% } %></td>
+            <% } else if (a.status !== 'cancelada') { %><span class="dica">Relatório libera após a aula</span>
+              <br><a href="<%= U.linkGoogleAgenda(a) %>" target="_blank" rel="noopener" style="font-size:.85rem">+ Google Agenda</a><% } %></td>
       </tr>
     <% } %>
   </table></div>

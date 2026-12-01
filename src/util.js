@@ -93,6 +93,30 @@ function sabadoDaSemana(data) { const dow = parseDate(data).getUTCDay(); return 
 function prazoRelatorio(data, temAulaNoSabado) { return instanteBelem(sabadoDaSemana(data), temAulaNoSabado ? 21 : 14, 0, 0); }
 function fmtInstante(d) { const b = new Date(d.getTime() - FUSO_MS); return `${pad(b.getUTCDate())}/${pad(b.getUTCMonth() + 1)}/${b.getUTCFullYear()} às ${b.getUTCHours()}h${b.getUTCMinutes() ? pad(b.getUTCMinutes()) : ''}`; }
 
+// Tira de um intervalo [ini, fim] os horários ocupados. Ex.: 09:00–19:00 menos 16:00–17:00
+// = 09:00–16:00 e 17:00–19:00. Horários no formato HH:MM.
+function subtrairHorarios(ini, fim, ocupados) {
+  let livres = [[ini, fim]];
+  for (const [a, b] of ocupados) {
+    const prox = [];
+    for (const [x, y] of livres) {
+      if (b <= x || a >= y) { prox.push([x, y]); continue; }
+      if (a > x) prox.push([x, a]);
+      if (b < y) prox.push([b, y]);
+    }
+    livres = prox;
+  }
+  return livres.filter(([x, y]) => minutos(y) - minutos(x) >= 15);
+}
+
+// Calendário (.ics) para Google Agenda / celular
+function icsData(data, hora) { const [h, m] = hora.split(':').map(Number); return instanteBelem(data, h, m, 0).toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, ''); }
+function icsTexto(s) { return String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n'); }
+function linkGoogleAgenda(a) {
+  const q = new URLSearchParams({ action: 'TEMPLATE', text: `Aula: ${a.aluno_nome} (${a.disciplina})`, dates: `${icsData(a.data, a.hora_inicio)}/${icsData(a.data, a.hora_fim)}`, details: 'Lispector Belém – aula particular' });
+  return 'https://calendar.google.com/calendar/render?' + q.toString();
+}
+
 const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 function mesValido(s) { return /^\d{4}-(0[1-9]|1[0-2])$/.test(s || '') ? s : hoje().slice(0, 7); }
 function somarMes(mes, n) { const [y, m] = mes.split('-').map(Number); const d = new Date(Date.UTC(y, m - 1 + n, 1)); return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}`; }
@@ -125,5 +149,5 @@ const STATUS = {
 module.exports = {
   instanteBelem, DIAS, STATUS, pad, agora, agoraTexto, hoje, isoDate, parseDate, addDays, fmtData, fmtHora, fmtMoeda, diaSemana,
   minutos, chMinutos, fmtCH, valorPorCH, semanaDe, mesDe, prazoCancelamento, podeCancelar, textoPrazo, aulaTerminou,
-  podeCancelarForaDoPrazo, sabadoDaSemana, prazoRelatorio, fmtInstante, mesValido, somarMes, fmtMes, fmtMesCurto, FORMAS, situacaoAula,
+  podeCancelarForaDoPrazo, subtrairHorarios, icsData, icsTexto, linkGoogleAgenda, sabadoDaSemana, prazoRelatorio, fmtInstante, mesValido, somarMes, fmtMes, fmtMesCurto, FORMAS, situacaoAula,
 };

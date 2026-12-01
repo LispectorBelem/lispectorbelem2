@@ -210,6 +210,59 @@ test('prazo semanal: depois de sábado só entrega com liberação, e o atraso f
   assert.ok(pg.includes('Entregas fora do prazo: 1'));
 });
 
+test('aula fixa: renova toda semana, confirma, suspende e reativa', async () => {
+  const adm = await entrar('admin');
+  const v = await vJulia();
+  const hoje = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+  const r = await adm.post('/adm/aulas', { vinculo_id: v, data: hoje, hora_inicio: '07:00', hora_fim: '08:00', status: 'nao_confirmada', fixa: '1' });
+  assert.equal(r.status, 302);
+  const f = await db.get('SELECT * FROM fixas ORDER BY id DESC LIMIT 1');
+  const n = async (extra = '') => (await db.get(`SELECT COUNT(*) n FROM aulas WHERE fixa_id = ? ${extra}`, f.id)).n;
+  assert.ok(await n() >= 8 && await n() <= 9, 'próximas 8 semanas');
+  const { gerarAulasFixas } = require('../src/services');
+  await gerarAulasFixas(true);
+  assert.ok(await n() <= 9, 'não duplica');
+  await adm.post(`/adm/fixas/${f.id}/confirmar`, {});
+  assert.equal(await n("AND status = 'nao_confirmada'"), 0);
+  // excluir uma aula fixa só cancela aquele dia e ela não volta
+  const uma = await db.get("SELECT id FROM aulas WHERE fixa_id = ? ORDER BY data DESC LIMIT 1", f.id);
+  await adm.post(`/adm/excluir/aula/${uma.id}`, {});
+  await gerarAulasFixas(true);
+  assert.equal((await db.get('SELECT status FROM aulas WHERE id = ?', uma.id)).status, 'cancelada');
+  const total = await n();
+  await adm.post(`/adm/alunos/${(await db.get("SELECT id FROM alunos WHERE nome = 'Júlia Alves'")).id}/fixas/suspender`, {});
+  assert.equal(await n("AND status IN ('confirmada','nao_confirmada') AND data >= '" + hoje + "'"), 0);
+  await gerarAulasFixas(true);
+  assert.equal(await n(), total, 'suspensa não gera mais aulas');
+  await adm.post(`/adm/fixas/${f.id}/reativar`, {});
+  assert.ok(await n("AND status = 'confirmada'") >= 7);
+  await adm.post(`/adm/fixas/${f.id}/encerrar`, {});
+  assert.equal((await db.get('SELECT COUNT(*) n FROM fixas WHERE id = ?', f.id)).n, 0);
+});
+
+test('horário com aula marcada sai das disponibilidades', async () => {
+  const prof = await db.get("SELECT user_id FROM professores WHERE nome_completo = 'Adriano de Souza'");
+  await db.run('DELETE FROM disponibilidades WHERE professor_id = ?', prof.user_id);
+  await db.run('INSERT INTO disponibilidades (professor_id, dia_semana, hora_inicio, hora_fim) VALUES (?, 1, ?, ?)', prof.user_id, '09:00', '19:00');
+  await novaAula(await vJulia(), '2027-03-01', '16:00', '17:00'); // segunda-feira
+  const { livresDaSemana } = require('../src/services');
+  const dias = await livresDaSemana('2027-03-01', prof.user_id);
+  assert.deepEqual(dias[0].livres.map(x => x.inicio + '-' + x.fim), ['09:00-16:00', '17:00-19:00']);
+});
+
+test('agenda do professor no Google/celular (.ics) com link secreto', async () => {
+  const adriano = await entrar('adriano');
+  const pg = await (await adriano.req('/professor/calendario')).text();
+  const link = pg.match(/id="link-cal" value="([^"]+)"/)[1];
+  const caminho = new URL(link).pathname;
+  const ics = await (await fetch(base + caminho)).text();
+  assert.ok(ics.startsWith('BEGIN:VCALENDAR') && ics.includes('BEGIN:VEVENT') && ics.includes('Júlia Alves'));
+  assert.ok(!ics.includes('Outro professor'));
+  assert.equal((await fetch(base + '/calendario/' + 'a'.repeat(40) + '.ics')).status, 404);
+  await adriano.post('/professor/calendario/novo', {});
+  assert.equal((await fetch(base + caminho)).status, 404, 'link antigo para de funcionar');
+});
+
 test('login bloqueia depois de muitas senhas erradas', async () => {
   const tentar = async () => {
     const html = await (await fetch(base + '/login')).text();

@@ -1,0 +1,37 @@
+<%#
+  Planilha semanal (linhas = horários, colunas = dias).
+  Recebe: aulas (da semana), sem { inicio, fim }, titulo, subtitulo, mostra ('aluno' | 'professor' | 'ambos'), navBase (ex.: '?modo=semana&')
+%>
+<% const dias = []; for (let i = 0; i < 7; i++) { const d = U.addDays(sem.inicio, i); if (i < 6 || aulas.some(x => x.data === d)) dias.push(d); }
+   const faixas = [...new Set(aulas.map(x => x.hora_inicio + '|' + x.hora_fim))].sort();
+   const nb = typeof navBase !== 'undefined' ? navBase : '?'; %>
+<div class="doc planilha-doc">
+  <div class="doc-cab">
+    <img src="/img/logo.png" alt="Lispector – Aulas particulares e Reforço Escolar">
+    <div class="doc-id"><strong><%= titulo %></strong><% if (typeof subtitulo !== 'undefined' && subtitulo) { %><%= subtitulo %><br><% } %>Semana de <%= U.fmtData(sem.inicio) %> a <%= U.fmtData(sem.fim) %></div>
+  </div>
+  <div class="acoes nao-imprimir" style="justify-content:space-between;margin-bottom:10px">
+    <div class="nav-per"><a href="<%= nb %>ref=<%= U.addDays(sem.inicio, -7) %>" aria-label="Semana anterior">‹</a><strong>Semana</strong><a href="<%= nb %>ref=<%= U.addDays(sem.inicio, 7) %>" aria-label="Próxima semana">›</a><a class="hoje" href="<%= nb %>ref=<%= U.hoje() %>">Hoje</a></div>
+    <button type="button" class="btn btn-peq" onclick="document.body.classList.add('so-planilha');window.print();document.body.classList.remove('so-planilha')">Imprimir / salvar em PDF</button>
+  </div>
+  <% if (!faixas.length) { %><p class="vazio">Nenhuma aula nesta semana.</p><% } else { %>
+  <div class="tabela-wrap"><table class="planilha">
+    <thead><tr><th class="ph-hora">Horário</th><% for (const d of dias) { %><th class="<%= d === U.hoje() ? 'ph-hoje' : '' %>"><%= U.diaSemana(d) %><small><%= U.fmtData(d).slice(0,5) %></small></th><% } %></tr></thead>
+    <tbody>
+    <% for (const f of faixas) { const [hi, hf] = f.split('|'); %>
+      <tr><th class="ph-hora"><%= U.fmtHora(hi) %> às <%= U.fmtHora(hf) %></th>
+        <% for (const d of dias) { const cel = aulas.filter(x => x.data === d && x.hora_inicio === hi && x.hora_fim === hf); %>
+          <td class="<%= d === U.hoje() ? 'ph-hoje' : '' %>"><% for (const x of cel) { %>
+            <div class="ph-aula ph-<%= x.status %>" title="<%= U.STATUS[x.status] %>">
+              <b><%= mostra === 'professor' ? x.professor_nome : x.aluno_nome %></b>
+              <small><%= x.disciplina %><%= mostra === 'ambos' ? ' · ' + x.professor_nome : '' %><%= x.status === 'cancelada' ? ' · cancelada' : x.status === 'nao_confirmada' ? ' · a confirmar' : '' %></small>
+            </div>
+          <% } %></td>
+        <% } %>
+      </tr>
+    <% } %>
+    </tbody>
+  </table></div>
+  <div class="legenda" style="margin-top:10px"><span class="ph-l-conf">Confirmada</span><span class="ph-l-nc">A confirmar</span><span class="ph-l-real">Realizada</span><span class="ph-l-canc">Cancelada</span></div>
+  <% } %>
+</div>

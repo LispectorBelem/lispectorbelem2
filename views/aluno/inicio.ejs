@@ -1,5 +1,6 @@
 <%- include('../partials/topo', { titulo: 'Meus horários' }) %>
 <h1>Olá, <%= a.nome.split(' ')[0] %>!</h1>
+<%- include('../partials/planilha', { aulas: todasSemana, sem, titulo: 'Minha agenda da semana', subtitulo: a.nome, mostra: 'professor', navBase: '?' }) %>
 <div class="cartao"><h2 style="margin-top:0">Meus dados</h2><%- include('../partials/ficha-aluno', { a }) %></div>
 <% if (fixos.length) { %>
 <div class="cartao"><h2 style="margin-top:0">Dias fixos de aula</h2>

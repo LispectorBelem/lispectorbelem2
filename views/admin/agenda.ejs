@@ -22,9 +22,16 @@
       <label>Situação<select name="status"><option value="nao_confirmada">Não confirmada</option><option value="confirmada">Confirmada</option></select></label>
     </div>
     <label>Observação<input name="observacao"></label>
+    <label class="check" style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" name="fixa" value="1" style="width:auto">
+      Aula fixa: repetir toda semana neste mesmo dia e horário, sem data para acabar (você suspende quando quiser)</label>
     <button class="btn btn-pri">Agendar</button>
   </form>
   <% } %>
+</details>
+<details class="cartao" <%= fixas.some(f => f.ativa && !f.confirmada) ? 'open' : '' %>>
+  <summary><strong>Aulas fixas (<%= fixas.filter(f => f.ativa).length %> ativas)</strong></summary>
+  <p class="dica">Aulas fixas se renovam sozinhas toda semana (a agenda sempre mostra as próximas 8 semanas). Para parar, clique em Suspender.</p>
+  <%- include('../partials/fixas', { fixas, voltarPara: aqui, mostrarAluno: true }) %>
 </details>
 <div class="cartao">
 <% if (!aulas.length) { %><p class="vazio">Nenhuma aula neste período.</p><% } else { %>
@@ -33,7 +40,7 @@
   <% for (const a of aulas) { %>
     <tr>
       <td><%= U.diaSemana(a.data) %>, <%= U.fmtData(a.data) %></td><td><%= a.hora_inicio %>–<%= a.hora_fim %></td>
-      <td><%= a.professor_nome %></td><td><%= a.aluno_nome %></td><td><%= a.disciplina %><% if (a.observacao) { %><br><small><%= a.observacao %></small><% } %></td>
+      <td><%= a.professor_nome %></td><td><%= a.aluno_nome %></td><td><%= a.disciplina %><% if (a.fixa_id) { %> <span class="tag tag-realizada" style="font-size:.7rem">fixa</span><% } %><% if (a.observacao) { %><br><small><%= a.observacao %></small><% } %></td>
       <td><%- include('../partials/status', { s: a.status }) %></td>
       <td><div class="acoes">
         <% for (const [st, rot] of [['confirmada','Confirmar'],['nao_confirmada','Desconfirmar'],['cancelada','Cancelar'],['realizada','Realizada']]) { if (st === a.status) continue; if (st === 'nao_confirmada' && a.status !== 'confirmada') continue; %>

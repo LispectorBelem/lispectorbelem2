@@ -82,7 +82,9 @@ r.get('/agenda', async (req, res) => {
   const per = S.periodo(req.query);
   const aulas = (await S.listarAulas({ responsavelId: req.user.id, inicio: per.inicio, fim: per.fim }))
     .map(a => ({ ...a, podeCancelar: U.podeCancelar(a), foraDoPrazo: U.podeCancelarForaDoPrazo(a), prazo: U.textoPrazo(a) }));
-  res.render('responsavel/agenda', { per, aulas });
+  const sem = U.semanaDe(per.ref);
+  const aulasSemana = per.modo === 'semana' ? aulas : await S.listarAulas({ responsavelId: req.user.id, inicio: sem.inicio, fim: sem.fim });
+  res.render('responsavel/agenda', { per, aulas, sem, aulasSemana });
 });
 async function minhaAula(req) {
   const aula = await S.obterAula(req.params.id);

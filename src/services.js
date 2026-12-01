@@ -98,6 +98,96 @@ async function prazoDaAula(aula, ref = U.agora()) {
   return { prazo, texto: U.fmtInstante(prazo), vencido, liberacao, podeEntregar: !vencido || (liberacao && liberacao.situacao === 'aprovada') };
 }
 
+// O mesmo para várias aulas de um professor, com só 2 consultas ao banco
+async function prazosDasAulas(aulas, professorId, ref = U.agora()) {
+  if (!aulas.length) return;
+  const sabs = [...new Set(aulas.map(a => U.sabadoDaSemana(a.data)))];
+  const comAula = new Set((await db.all(`SELECT DISTINCT a.data FROM aulas a JOIN vinculos v ON v.id = a.vinculo_id
+    WHERE v.professor_id = ? AND a.status <> 'cancelada' AND a.data IN (${sabs.map(() => '?').join(',')})`, professorId, ...sabs)).map(x => x.data));
+  const libs = await db.all(`SELECT * FROM liberacoes WHERE aula_id IN (${aulas.map(() => '?').join(',')}) ORDER BY id`, ...aulas.map(a => a.id));
+  for (const a of aulas) {
+    const prazo = U.prazoRelatorio(a.data, comAula.has(U.sabadoDaSemana(a.data)));
+    const liberacao = libs.filter(l => l.aula_id === a.id).pop();
+    const vencido = ref > prazo;
+    a.prazoInfo = { prazo, texto: U.fmtInstante(prazo), vencido, liberacao, podeEntregar: !vencido || (liberacao && liberacao.situacao === 'aprovada') };
+  }
+}
+
+// Horários livres de verdade na semana: disponibilidade informada menos as aulas já agendadas
+async function livresDaSemana(inicioSemana, professorId = null) {
+  const fim = U.addDays(inicioSemana, 6);
+  const disp = professorId
+    ? await db.all('SELECT d.*, p.nome_completo FROM disponibilidades d JOIN professores p ON p.user_id = d.professor_id WHERE d.professor_id = ? ORDER BY d.hora_inicio', professorId)
+    : await db.all('SELECT d.*, p.nome_completo FROM disponibilidades d JOIN professores p ON p.user_id = d.professor_id ORDER BY d.hora_inicio, p.nome_completo');
+  const aulas = await listarAulas({ professorId, inicio: inicioSemana, fim, incluirCanceladas: false });
+  const dias = [];
+  for (let i = 0; i < 7; i++) {
+    const data = U.addDays(inicioSemana, i);
+    const dow = U.parseDate(data).getUTCDay();
+    const livres = [];
+    for (const d of disp.filter(x => x.dia_semana === dow)) {
+      const ocupados = aulas.filter(a => a.data === data && a.professor_id === d.professor_id).map(a => [a.hora_inicio, a.hora_fim]);
+      for (const [ini, f] of U.subtrairHorarios(d.hora_inicio, d.hora_fim, ocupados)) livres.push({ professor_id: d.professor_id, nome: d.nome_completo, inicio: ini, fim: f });
+    }
+    livres.sort((a, b) => a.inicio.localeCompare(b.inicio));
+    dias.push({ data, nome: U.DIAS[dow], livres, aulas: aulas.filter(a => a.data === data) });
+  }
+  return dias;
+}
+
+// ---------- Aulas fixas ----------
+// Cria na agenda as próximas 8 semanas de cada aula fixa ativa, numa consulta só.
+// Roda sozinho de tempos em tempos (e na hora, quando a coordenação mexe numa aula fixa).
+const SEMANAS_A_FRENTE = 8;
+let ultimaGeracao = 0;
+async function gerarAulasFixas(forcar = false) {
+  if (!forcar && Date.now() - ultimaGeracao < 30 * 60 * 1000) return;
+  ultimaGeracao = Date.now();
+  const hoje = U.hoje(), ate = U.addDays(hoje, SEMANAS_A_FRENTE * 7);
+  await db.run(`WITH RECURSIVE dias(d) AS (SELECT ? UNION ALL SELECT date(d, '+1 day') FROM dias WHERE d < ?)
+    INSERT INTO aulas (vinculo_id, data, hora_inicio, hora_fim, status, observacao, fixa_id, fixa_data)
+    SELECT f.vinculo_id, dias.d, f.hora_inicio, f.hora_fim, CASE WHEN f.confirmada = 1 THEN 'confirmada' ELSE 'nao_confirmada' END,
+      f.observacao, f.id, dias.d
+    FROM fixas f JOIN dias ON CAST(strftime('%w', dias.d) AS INTEGER) = f.dia_semana
+    WHERE f.ativa = 1 AND dias.d >= f.inicio
+      AND NOT EXISTS (SELECT 1 FROM aulas a WHERE a.fixa_id = f.id AND a.fixa_data = dias.d)`, hoje, ate);
+}
+const FUTURAS = "data >= ? AND status IN ('nao_confirmada','confirmada')";
+async function suspenderFixas(ids, userId) {
+  if (!ids.length) return;
+  const marc = ids.map(() => '?').join(',');
+  await db.batch([
+    [`UPDATE fixas SET ativa = 0 WHERE id IN (${marc})`, ...ids],
+    [`UPDATE aulas SET status = 'cancelada', suspensa = 1, cancelado_por = ?, cancelado_em = datetime('now','-3 hours')
+      WHERE fixa_id IN (${marc}) AND ${FUTURAS}`, userId, ...ids, U.hoje()],
+  ]);
+}
+async function reativarFixas(ids) {
+  if (!ids.length) return;
+  const marc = ids.map(() => '?').join(',');
+  await db.batch([
+    [`DELETE FROM aulas WHERE fixa_id IN (${marc}) AND suspensa = 1 AND data >= ?`, ...ids, U.hoje()],
+    [`UPDATE fixas SET ativa = 1, inicio = ? WHERE id IN (${marc})`, U.hoje(), ...ids],
+  ]);
+  await gerarAulasFixas(true);
+}
+async function confirmarFixas(ids) {
+  if (!ids.length) return;
+  const marc = ids.map(() => '?').join(',');
+  await db.batch([
+    [`UPDATE fixas SET confirmada = 1 WHERE id IN (${marc})`, ...ids],
+    [`UPDATE aulas SET status = 'confirmada' WHERE fixa_id IN (${marc}) AND data >= ? AND status = 'nao_confirmada'`, ...ids, U.hoje()],
+  ]);
+}
+async function listarFixas({ professorId, alunoId } = {}) {
+  const cond = [], args = [];
+  if (professorId) { cond.push('v.professor_id = ?'); args.push(professorId); }
+  if (alunoId) { cond.push('v.aluno_id = ?'); args.push(alunoId); }
+  return db.all(`SELECT f.*, v.disciplina, v.aluno_id, al.nome AS aluno_nome, p.nome_completo AS professor_nome
+    FROM fixas f JOIN vinculos v ON v.id = f.vinculo_id JOIN alunos al ON al.id = v.aluno_id JOIN professores p ON p.user_id = v.professor_id
+    ${cond.length ? 'WHERE ' + cond.join(' AND ') : ''} ORDER BY f.ativa DESC, f.dia_semana, f.hora_inicio`, ...args);
+}
+
 // Professor confirma o envio do relatório revisado à coordenação
 async function enviarRelatorio(rel, atrasado = false) {
   await db.run("UPDATE relatorios SET situacao = 'enviado', enviado_em = ?, atrasado = ? WHERE id = ? AND situacao = 'rascunho'", U.agoraTexto(), atrasado ? 1 : 0, rel.id);
@@ -165,6 +255,7 @@ async function gradeAlunoParaProfessor(alunoId, professorId, inicioSemana) {
   const fim = U.addDays(inicioSemana, 6);
   const aulas = await listarAulas({ alunoId, inicio: inicioSemana, fim, incluirCanceladas: false });
   const disp = (await db.all('SELECT * FROM disponibilidades WHERE professor_id = ? ORDER BY hora_inicio', professorId));
+  const minhas = await listarAulas({ professorId, inicio: inicioSemana, fim, incluirCanceladas: false });
   const dias = [];
   for (let i = 0; i < 7; i++) {
     const data = U.addDays(inicioSemana, i);
@@ -173,9 +264,10 @@ async function gradeAlunoParaProfessor(alunoId, professorId, inicioSemana) {
     const itens = doDia.map(a => a.professor_id === professorId
       ? { tipo: 'minha', inicio: a.hora_inicio, fim: a.hora_fim, texto: `Sua aula – ${a.disciplina}`, status: a.status }
       : { tipo: 'indisponivel', inicio: a.hora_inicio, fim: a.hora_fim, texto: 'Indisponível' });
+    // Disponível = horário que o professor informou, menos as aulas já marcadas (dele ou do aluno)
+    const ocupados = [...doDia, ...minhas.filter(a => a.data === data)].map(a => [a.hora_inicio, a.hora_fim]);
     for (const d of disp.filter(d => d.dia_semana === dow)) {
-      const conflito = doDia.some(a => a.hora_inicio < d.hora_fim && a.hora_fim > d.hora_inicio);
-      if (!conflito) itens.push({ tipo: 'disponivel', inicio: d.hora_inicio, fim: d.hora_fim, texto: 'Disponível' });
+      for (const [ini, fimL] of U.subtrairHorarios(d.hora_inicio, d.hora_fim, ocupados)) itens.push({ tipo: 'disponivel', inicio: ini, fim: fimL, texto: 'Disponível' });
     }
     itens.sort((a, b) => a.inicio.localeCompare(b.inicio));
     dias.push({ data, nome: U.DIAS[dow], itens });
@@ -190,4 +282,4 @@ async function sugerirRotulo(vinculoId, data) {
   return `Aula ${U.pad(n)} do mês ${mes.slice(5, 7)}`;
 }
 
-module.exports = { gradeAlunoParaProfessor, sugerirRotulo, listarAulas, obterAula, periodo, vinculosDoProfessor, salvarRelatorio, enviarRelatorio, prazoDaAula, cobrarFalta, extratoResponsavel, contracheque };
+module.exports = { gradeAlunoParaProfessor, sugerirRotulo, listarAulas, obterAula, periodo, vinculosDoProfessor, salvarRelatorio, enviarRelatorio, prazoDaAula, prazosDasAulas, livresDaSemana, gerarAulasFixas, suspenderFixas, reativarFixas, confirmarFixas, listarFixas, cobrarFalta, extratoResponsavel, contracheque };

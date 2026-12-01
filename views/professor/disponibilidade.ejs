@@ -15,7 +15,7 @@
     <button class="btn btn-pri">Adicionar</button>
   </form>
   <div class="cartao">
-    <h2 style="margin-top:0">Horários informados</h2>
+    <h2 style="margin-top:0">Horários informados (toda semana)</h2>
     <% if (!lista.length) { %><p class="vazio">Nenhum horário informado.</p><% } else { %>
     <table>
       <% for (const d of lista) { %>
@@ -25,5 +25,8 @@
     </table>
     <% } %>
   </div>
+</div>
+<div class="cartao" style="margin-top:16px">
+  <%- include('../partials/livres', { dias, sem, navBase: '?', mostrarNome: false, mostrarAulas: true }) %>
 </div>
 <%- include('../partials/rodape') %>

@@ -1,14 +1,11 @@
 <%- include('../partials/topo', { titulo: 'Disponibilidades' }) %>
 <h1>Disponibilidade dos professores</h1>
+<form method="get" class="acoes" style="margin-bottom:14px">
+  <input type="hidden" name="ref" value="<%= sem.inicio %>">
+  <select name="professor" onchange="this.form.submit()" style="max-width:320px"><option value="">Todos os professores</option>
+    <% for (const p of professores) { %><option value="<%= p.id %>" <%= professorId === p.id ? 'selected' : '' %>><%= p.nome_completo %></option><% } %></select>
+</form>
 <div class="cartao">
-<% if (!lista.length) { %><p class="vazio">Nenhum professor informou horários ainda.</p><% } else { %>
-<div class="semana">
-  <% for (const d of [1,2,3,4,5,6,0]) { const itens = lista.filter(x => x.dia_semana === d); %>
-    <div class="dia"><h4><%= U.DIAS[d] %></h4>
-      <% for (const x of itens) { %><div class="slot slot-disponivel"><b><%= x.hora_inicio %>–<%= x.hora_fim %></b><a href="/adm/professores/<%= x.professor_id %>"><%= x.nome_completo %></a></div><% } %>
-    </div>
-  <% } %>
-</div>
-<% } %>
+  <%- include('../partials/livres', { dias, sem, navBase: '?' + (professorId ? 'professor=' + professorId + '&' : ''), mostrarNome: true, mostrarAulas: !!professorId }) %>
 </div>
 <%- include('../partials/rodape') %>

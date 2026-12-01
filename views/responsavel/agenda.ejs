@@ -2,6 +2,8 @@
 <h1>Agenda de aulas</h1>
 <div class="aviso aviso-info"><strong>Regra de cancelamento:</strong> aulas à tarde podem ser canceladas sem custo até as 12h (meio-dia) do dia da aula. Aulas pela manhã, até o dia anterior.
   Depois desse prazo, a aula cancelada <strong>é cobrada como aula dada</strong>, a não ser que você envie <strong>atestado médico</strong>: com atestado, a aula é remarcada e não é cobrada.</div>
+<%- include('../partials/planilha', { aulas: aulasSemana, sem, titulo: 'Agenda semanal', subtitulo: filhos.map(f => f.nome).join(', '), mostra: 'ambos', navBase: '?modo=' + per.modo + '&' }) %>
+<h2>Aulas por dia</h2>
 <%- include('../partials/periodo', { per }) %>
 <div class="cartao">
 <% if (!aulas.length) { %><p class="vazio">Nenhuma aula neste período.</p><% } else { %>

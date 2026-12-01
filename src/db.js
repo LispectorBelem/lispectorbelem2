@@ -158,6 +158,20 @@ CREATE TABLE IF NOT EXISTS liberacoes (
   decidido_em TEXT
 );
 
+-- Aulas fixas: repetem toda semana no mesmo dia e horário até a coordenação suspender
+CREATE TABLE IF NOT EXISTS fixas (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  vinculo_id INTEGER NOT NULL REFERENCES vinculos(id) ON DELETE CASCADE,
+  dia_semana INTEGER NOT NULL CHECK (dia_semana BETWEEN 0 AND 6),
+  hora_inicio TEXT NOT NULL,
+  hora_fim TEXT NOT NULL,
+  inicio TEXT NOT NULL,
+  confirmada INTEGER NOT NULL DEFAULT 0,
+  ativa INTEGER NOT NULL DEFAULT 1,
+  observacao TEXT,
+  criado_em TEXT NOT NULL DEFAULT (datetime('now','-3 hours'))
+);
+
 -- Tentativas de login erradas (proteção contra quem tenta adivinhar senhas)
 CREATE TABLE IF NOT EXISTS login_tentativas (
   chave TEXT PRIMARY KEY,
@@ -187,10 +201,24 @@ const MIGRACOES = [
   'ALTER TABLE users ADD COLUMN sessao_versao INTEGER NOT NULL DEFAULT 0',
   // Relatório entregue depois do prazo semanal (com liberação da coordenação)
   'ALTER TABLE relatorios ADD COLUMN atrasado INTEGER NOT NULL DEFAULT 0',
+  // Aulas geradas por uma aula fixa (fixa_data = dia em que a fixa cairia, mesmo se remarcada)
+  'ALTER TABLE aulas ADD COLUMN fixa_id INTEGER',
+  'ALTER TABLE aulas ADD COLUMN fixa_data TEXT',
+  'ALTER TABLE aulas ADD COLUMN suspensa INTEGER NOT NULL DEFAULT 0',
+  // Link secreto da agenda do professor (Google Agenda / celular)
+  'ALTER TABLE professores ADD COLUMN cal_token TEXT',
 ];
+// Mude este texto sempre que mudar SCHEMA, MIGRACOES ou as configurações padrão
+const VERSAO_BANCO = '2026-12-01c';
 async function migrar() {
   const linha = await db.get("SELECT valor FROM config WHERE chave = 'schema_versao'");
   const feitas = Number(linha && linha.valor) || 0;
+  if (feitas >= MIGRACOES.length) return;
+  try {
+    await db.batch([...MIGRACOES.slice(feitas).map(sql => [sql]),
+      ["INSERT INTO config (chave, valor) VALUES ('schema_versao', ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor", String(MIGRACOES.length)]]);
+    return;
+  } catch (e) { /* alguma coluna já existia: faz uma por uma */ }
   for (let i = feitas; i < MIGRACOES.length; i++) {
     try { await db.run(MIGRACOES[i]); } catch (e) { if (!/duplicate column/i.test(String(e && e.message))) throw e; }
     await db.run("INSERT INTO config (chave, valor) VALUES ('schema_versao', ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor", String(i + 1));
@@ -287,6 +315,12 @@ let preparando = null;
 function pronto() {
   if (!preparando) {
     preparando = (async () => {
+      // Caminho rápido: banco já preparado nesta versão (1 consulta só). O plano gratuito
+      // da Cloudflare permite no máximo 50 consultas ao banco por acesso.
+      try {
+        const v = await db.get("SELECT valor FROM config WHERE chave = 'banco_pronto'");
+        if (v && v.valor === VERSAO_BANCO) return;
+      } catch (e) { /* banco novo: segue e cria tudo */ }
       await db.exec(SCHEMA);
       await migrar();
       await db.batch(Object.entries(defaults).map(([k, v]) => ['INSERT OR IGNORE INTO config (chave, valor) VALUES (?, ?)', k, v]));
@@ -299,6 +333,7 @@ function pronto() {
         await db.run("INSERT INTO users (username, password_hash, role, nome, trocar_senha) VALUES (?, ?, 'admin', 'Administração', 1)", user, await gerarHash(pass));
         console.log(`[lispector] Administrador inicial criado: usuário "${user}". Troque a senha no primeiro acesso.`);
       }
+      await db.run("INSERT INTO config (chave, valor) VALUES ('banco_pronto', ?) ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor", VERSAO_BANCO);
     })().catch(e => { preparando = null; throw e; });
   }
   return preparando;

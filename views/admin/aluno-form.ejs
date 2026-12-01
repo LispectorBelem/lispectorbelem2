@@ -2,6 +2,19 @@
 <% const editando = !!a.id; %>
 <div class="cab"><h1><%= editando ? a.nome : 'Cadastrar aluno' %></h1><a class="btn" href="/adm/alunos">Voltar</a></div>
 <% if (erro) { %><div class="aviso aviso-erro"><%= erro %></div><% } %>
+<% if (editando && typeof fixas !== 'undefined') { %>
+<div class="cartao">
+  <div class="cab"><h2 style="margin:0">Aulas fixas do aluno</h2>
+    <% if (fixas.length) { %><div class="acoes">
+      <% if (fixas.some(f => f.ativa && !f.confirmada)) { %><form method="post" action="/adm/alunos/<%= a.id %>/fixas/confirmar"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn btn-peq btn-pri">Confirmar todas</button></form><% } %>
+      <% if (fixas.some(f => f.ativa)) { %><form method="post" action="/adm/alunos/<%= a.id %>/fixas/suspender" onsubmit="return confirm('Suspender TODAS as aulas fixas deste aluno? As próximas aulas serão canceladas.')"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn btn-peq btn-perigo">Suspender todas</button></form><% } %>
+      <% if (fixas.some(f => !f.ativa)) { %><form method="post" action="/adm/alunos/<%= a.id %>/fixas/reativar"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn btn-peq">Reativar todas</button></form><% } %>
+    </div><% } %></div>
+  <%- include('../partials/fixas', { fixas, voltarPara: '/adm/alunos/' + a.id, mostrarAluno: false }) %>
+  <p class="dica">Para criar uma aula fixa, use a Agenda e marque "Aula fixa".</p>
+</div>
+<% } %>
+<% if (editando && typeof aulasSemana !== 'undefined') { %><%- include('../partials/planilha', { aulas: aulasSemana, sem, titulo: 'Agenda semanal do aluno', subtitulo: a.nome, mostra: 'professor', navBase: '?' }) %><% } %>
 <div class="dois">
 <form method="post" action="/adm/alunos/<%= editando ? a.id : 'novo' %>" class="cartao">
   <input type="hidden" name="_csrf" value="<%= csrf %>">
