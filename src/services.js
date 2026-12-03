@@ -3,11 +3,11 @@ const { db } = require('./db');
 const U = require('./util');
 
 const SQL_AULAS = `
-  SELECT a.*, v.disciplina, v.professor_id, v.aluno_id,
+  SELECT a.*, v.disciplina, v.professor_id, v.aluno_id, v.relatorio_semanal,
          al.nome AS aluno_nome, al.responsavel_id,
          p.nome_completo AS professor_nome,
-         (SELECT r.id FROM relatorios r WHERE r.aula_id = a.id) AS relatorio_id,
-         (SELECT r.situacao FROM relatorios r WHERE r.aula_id = a.id) AS relatorio_situacao
+         COALESCE(a.rel_semanal_id, (SELECT r.id FROM relatorios r WHERE r.aula_id = a.id)) AS relatorio_id,
+         (SELECT r.situacao FROM relatorios r WHERE r.id = COALESCE(a.rel_semanal_id, (SELECT r2.id FROM relatorios r2 WHERE r2.aula_id = a.id))) AS relatorio_situacao
   FROM aulas a
   JOIN vinculos v ON v.id = a.vinculo_id
   JOIN alunos al ON al.id = v.aluno_id
@@ -34,10 +34,10 @@ async function obterAula(id) {
 // Período (semana ou mês) a partir de parâmetros da URL
 function periodo(query) {
   const ref = /^\d{4}-\d{2}-\d{2}$/.test(query.ref || '') ? query.ref : U.hoje();
-  const modo = query.modo === 'mes' ? 'mes' : 'semana';
-  const r = modo === 'mes' ? U.mesDe(ref) : U.semanaDe(ref);
-  const anterior = modo === 'mes' ? U.addDays(r.inicio, -1) : U.addDays(r.inicio, -7);
-  const proximo = modo === 'mes' ? U.addDays(r.fim, 1) : U.addDays(r.inicio, 7);
+  const modo = query.modo === 'mes' ? 'mes' : query.modo === 'dia' ? 'dia' : 'semana';
+  const r = modo === 'mes' ? U.mesDe(ref) : modo === 'dia' ? { inicio: ref, fim: ref } : U.semanaDe(ref);
+  const anterior = modo === 'mes' ? U.addDays(r.inicio, -1) : U.addDays(r.inicio, modo === 'dia' ? -1 : -7);
+  const proximo = modo === 'mes' ? U.addDays(r.fim, 1) : U.addDays(r.inicio, modo === 'dia' ? 1 : 7);
   return { ...r, modo, ref, anterior, proximo };
 }
 
@@ -87,6 +87,61 @@ async function salvarRelatorio({ id, vinculo, professorNome, dados, situacao = '
   return relId;
 }
 
+// ---------- Relatório semanal único ----------
+// Aulas que o relatório semanal cobre: [{ data, ini, fim }]
+function itensSemanal(rel) { try { return JSON.parse(rel.aulas_json || '[]'); } catch (e) { return []; } }
+const textoItens = U.textoItens;
+// Lê as linhas (data, início, fim) do formulário. Devolve { itens } ou { erro }.
+function lerItens(b) {
+  const ds = [].concat(b.r_data || []), is = [].concat(b.r_ini || []), fs = [].concat(b.r_fim || []);
+  const itens = [];
+  for (let i = 0; i < Math.min(ds.length, 10); i++) {
+    const d = String(ds[i] || ''), ini = String(is[i] || ''), fim = String(fs[i] || '');
+    if (!d && !ini && !fim) continue;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d) || !/^\d{2}:\d{2}$/.test(ini) || !/^\d{2}:\d{2}$/.test(fim) || fim <= ini) return { erro: 'Confira as aulas dadas: cada linha precisa de data, início e fim (fim depois do início).' };
+    itens.push({ data: d, ini, fim });
+  }
+  if (!itens.length) return { erro: 'Informe pelo menos uma aula dada.' };
+  itens.sort((a, b) => (a.data + a.ini).localeCompare(b.data + b.ini));
+  return { itens };
+}
+// Aulas da agenda de um vínculo numa semana que ainda não têm relatório (para o relatório semanal)
+async function aulasDaSemanaSemRelatorio(vinculoId, data) {
+  const sem = U.semanaDe(data);
+  return (await db.all(`${SQL_AULAS} WHERE a.vinculo_id = ? AND a.data BETWEEN ? AND ? AND a.status <> 'cancelada'
+    AND a.rel_semanal_id IS NULL AND NOT EXISTS (SELECT 1 FROM relatorios r WHERE r.aula_id = a.id) ORDER BY a.data, a.hora_inicio`, vinculoId, sem.inicio, sem.fim));
+}
+async function aulasDoRelatorioSemanal(relId) {
+  return db.all(`${SQL_AULAS} WHERE a.rel_semanal_id = ? ORDER BY a.data, a.hora_inicio`, relId);
+}
+// Sugestão de cabeçalho para a semana: "Aulas 04 a 06 do mês 12"
+async function rotuloSemanal(vinculoId, primeira, n) {
+  const mes = primeira.slice(0, 7);
+  const antes = (await db.get("SELECT COUNT(*) n FROM aulas WHERE vinculo_id = ? AND substr(data,1,7) = ? AND data < ? AND status <> 'cancelada'", vinculoId, mes, primeira)).n;
+  return n > 1 ? `Aulas ${U.pad(antes + 1)} a ${U.pad(antes + n)} do mês ${mes.slice(5, 7)}` : `Aula ${U.pad(antes + 1)} do mês ${mes.slice(5, 7)}`;
+}
+async function salvarRelatorioSemanal({ id, vinculo, professorNome, itens, dados, aulaIds = [] }) {
+  const ch = itens.reduce((s, x) => s + U.chMinutos(x.ini, x.fim), 0);
+  const aluno = await db.get('SELECT nome FROM alunos WHERE id = ?', vinculo.aluno_id);
+  const campos = {
+    vinculo_id: vinculo.id, professor_nome: professorNome, aluno_nome: aluno.nome, disciplina: dados.disciplina || vinculo.disciplina,
+    data: itens[0].data, hora_inicio: itens[0].ini, hora_fim: itens[0].fim, ch_minutos: ch,
+    aulas_label: dados.aulas_label || null, assunto: dados.assunto || '', desenvolvimento: dados.desenvolvimento || '', desempenho: dados.desempenho || '',
+    valor_hora_responsavel: vinculo.valor_hora_responsavel, valor_hora_professor: vinculo.valor_hora_professor,
+    valor_responsavel: U.valorPorCH(vinculo.valor_hora_responsavel, ch), valor_professor: U.valorPorCH(vinculo.valor_hora_professor, ch),
+    semanal: 1, aulas_json: JSON.stringify(itens), reposicao: dados.reposicao || null,
+  };
+  if (id) {
+    await db.run(`UPDATE relatorios SET ${Object.keys(campos).map(k => `${k} = @${k}`).join(', ')}, atualizado_em = datetime('now','-3 hours') WHERE id = @id`, { ...campos, id });
+    return id;
+  }
+  campos.situacao = 'rascunho';
+  const cols = Object.keys(campos);
+  const relId = (await db.run(`INSERT INTO relatorios (${cols.join(',')}) VALUES (${cols.map(c => '@' + c).join(',')})`, campos)).lastInsertRowid;
+  if (aulaIds.length) await db.run(`UPDATE aulas SET rel_semanal_id = ? WHERE rel_semanal_id IS NULL AND id IN (${aulaIds.map(() => '?').join(',')})`, relId, ...aulaIds);
+  return relId;
+}
+
 // Prazo de entrega do relatório de uma aula e se há liberação da coordenação
 async function prazoDaAula(aula, ref = U.agora()) {
   const sab = U.sabadoDaSemana(aula.data);
@@ -133,6 +188,32 @@ async function livresDaSemana(inicioSemana, professorId = null) {
     dias.push({ data, nome: U.DIAS[dow], livres, aulas: aulas.filter(a => a.data === data) });
   }
   return dias;
+}
+
+// Grade de um dia: linhas = horários das aulas, colunas = professores.
+// Cada célula: nome do aluno (aula marcada), 'VAGO' (professor disponível e livre) ou 'X' (não disponível/ocupado).
+async function gradeDoDia(data, aulasDoDia, professorId = null) {
+  const dow = U.parseDate(data).getUTCDay();
+  const disp = await db.all(`SELECT d.professor_id, d.hora_inicio, d.hora_fim, p.nome_completo FROM disponibilidades d
+    JOIN professores p ON p.user_id = d.professor_id WHERE d.dia_semana = ?${professorId ? ' AND d.professor_id = ?' : ''}`, ...(professorId ? [dow, professorId] : [dow]));
+  const ativas = aulasDoDia.filter(a => a.data === data && a.status !== 'cancelada');
+  const profs = new Map();
+  for (const a of ativas) profs.set(a.professor_id, a.professor_nome);
+  for (const d of disp) profs.set(d.professor_id, d.nome_completo);
+  const colunas = [...profs].map(([id, nome]) => ({ id, nome })).sort((a, b) => a.nome.localeCompare(b.nome));
+  const faixas = [...new Set(ativas.map(a => a.hora_inicio + '|' + a.hora_fim))].sort();
+  const linhas = faixas.map(f => {
+    const [ini, fim] = f.split('|');
+    const celulas = colunas.map(c => {
+      const aqui = ativas.filter(a => a.professor_id === c.id && a.hora_inicio === ini && a.hora_fim === fim);
+      if (aqui.length) return { tipo: 'aula', aulas: aqui };
+      const ocupado = ativas.some(a => a.professor_id === c.id && a.hora_inicio < fim && a.hora_fim > ini);
+      const disponivel = disp.some(d => d.professor_id === c.id && d.hora_inicio <= ini && d.hora_fim >= fim);
+      return { tipo: !ocupado && disponivel ? 'vago' : 'x' };
+    });
+    return { ini, fim, celulas };
+  });
+  return { colunas, linhas };
 }
 
 // ---------- Aulas fixas ----------
@@ -190,6 +271,14 @@ async function listarFixas({ professorId, alunoId } = {}) {
 
 // Professor confirma o envio do relatório revisado à coordenação
 async function enviarRelatorio(rel, atrasado = false) {
+  if (rel.semanal) {
+    // Com reposição/mudança de horário, espera a coordenação aprovar antes de valer
+    const comReposicao = !!String(rel.reposicao || '').trim();
+    await db.run("UPDATE relatorios SET situacao = ?, enviado_em = ?, atrasado = ?, reposicao_situacao = ?, reposicao_resposta = NULL WHERE id = ? AND situacao = 'rascunho'",
+      comReposicao ? 'aguardando' : 'enviado', U.agoraTexto(), atrasado ? 1 : 0, comReposicao ? 'pendente' : null, rel.id);
+    if (!comReposicao) await db.run("UPDATE aulas SET status = 'realizada' WHERE rel_semanal_id = ?", rel.id);
+    return comReposicao ? 'aguardando' : 'enviado';
+  }
   await db.run("UPDATE relatorios SET situacao = 'enviado', enviado_em = ?, atrasado = ? WHERE id = ? AND situacao = 'rascunho'", U.agoraTexto(), atrasado ? 1 : 0, rel.id);
   if (rel.aula_id) await db.run("UPDATE aulas SET status = 'realizada' WHERE id = ?", rel.aula_id);
 }
@@ -217,14 +306,25 @@ async function extratoResponsavel(responsavelId, mes) {
   const rels = await db.all(`SELECT r.* FROM relatorios r JOIN vinculos v ON v.id = r.vinculo_id JOIN alunos al ON al.id = v.aluno_id
     WHERE al.responsavel_id = ? AND r.situacao = 'enviado' AND substr(r.data,1,7) = ?`, responsavelId, mes);
   const porAula = new Map(rels.filter(r => r.aula_id).map(r => [r.aula_id, r]));
+  const porId = new Map(rels.map(r => [r.id, r]));
+  const semanaisUsados = new Set();
   const linhas = aulas.map(a => {
     const s = U.situacaoAula(a);
-    const r = porAula.get(a.id);
+    let r = porAula.get(a.id);
+    let situacao = s.texto;
+    if (!r && a.rel_semanal_id && porId.has(a.rel_semanal_id)) {
+      // Relatório semanal: o valor da semana aparece uma vez só (na primeira aula)
+      if (semanaisUsados.has(a.rel_semanal_id)) return { data: a.data, hora_inicio: a.hora_inicio, hora_fim: a.hora_fim, aluno_nome: a.aluno_nome, disciplina: a.disciplina,
+        professor_nome: a.professor_nome, situacao: 'Aula dada – incluída no relatório semanal', valor: 0, pago: !!porId.get(a.rel_semanal_id).pago_responsavel, cobrada: false };
+      semanaisUsados.add(a.rel_semanal_id);
+      r = porId.get(a.rel_semanal_id);
+      situacao = `Aula dada – relatório semanal (CH da semana: ${U.fmtCH(r.ch_minutos)})`;
+    }
     return { data: a.data, hora_inicio: a.hora_inicio, hora_fim: a.hora_fim, aluno_nome: a.aluno_nome, disciplina: a.disciplina,
-      professor_nome: a.professor_nome, situacao: s.texto, valor: s.cobrada && r ? r.valor_responsavel : 0, pago: r ? !!r.pago_responsavel : false, cobrada: s.cobrada && !!r };
+      professor_nome: a.professor_nome, situacao, valor: s.cobrada && r ? r.valor_responsavel : 0, pago: r ? !!r.pago_responsavel : false, cobrada: s.cobrada && !!r };
   });
   // Relatórios lançados sem aula na agenda (antigos)
-  for (const r of rels.filter(r => !r.aula_id)) {
+  for (const r of rels.filter(r => !r.aula_id && !semanaisUsados.has(r.id) && !aulas.some(a => a.rel_semanal_id === r.id))) {
     linhas.push({ data: r.data, hora_inicio: r.hora_inicio, hora_fim: r.hora_fim, aluno_nome: r.aluno_nome, disciplina: r.disciplina,
       professor_nome: r.professor_nome, situacao: 'Aula dada', valor: r.valor_responsavel, pago: !!r.pago_responsavel, cobrada: true });
   }
@@ -282,4 +382,4 @@ async function sugerirRotulo(vinculoId, data) {
   return `Aula ${U.pad(n)} do mês ${mes.slice(5, 7)}`;
 }
 
-module.exports = { gradeAlunoParaProfessor, sugerirRotulo, listarAulas, obterAula, periodo, vinculosDoProfessor, salvarRelatorio, enviarRelatorio, prazoDaAula, prazosDasAulas, livresDaSemana, gerarAulasFixas, suspenderFixas, reativarFixas, confirmarFixas, listarFixas, cobrarFalta, extratoResponsavel, contracheque };
+module.exports = { aulasDoRelatorioSemanal, rotuloSemanal, itensSemanal, textoItens, lerItens, aulasDaSemanaSemRelatorio, salvarRelatorioSemanal, gradeDoDia, gradeAlunoParaProfessor, sugerirRotulo, listarAulas, obterAula, periodo, vinculosDoProfessor, salvarRelatorio, enviarRelatorio, prazoDaAula, prazosDasAulas, livresDaSemana, gerarAulasFixas, suspenderFixas, reativarFixas, confirmarFixas, listarFixas, cobrarFalta, extratoResponsavel, contracheque };

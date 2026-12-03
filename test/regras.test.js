@@ -54,3 +54,35 @@ test('disponibilidade menos aulas marcadas', () => {
   assert.deepStrictEqual(U.subtrairHorarios('09:00', '19:00', [['16:00', '17:00']]), [['09:00', '16:00'], ['17:00', '19:00']]);
   assert.deepStrictEqual(U.subtrairHorarios('09:00', '10:00', [['08:00', '11:00']]), []);
 });
+
+test('notificação no celular: mensagem criptografada no padrão Web Push (RFC 8291) e assinatura VAPID válida', async () => {
+  const os = require('os'); const fs = require('fs'); const path = require('path');
+  process.env.DATA_DIR = process.env.DATA_DIR || fs.mkdtempSync(path.join(os.tmpdir(), 'lispector-push-'));
+  const nc = require('crypto');
+  const { pronto } = require('../src/db');
+  await pronto();
+  const push = require('../src/push');
+  // "celular" de teste: chaves do navegador
+  const ua = nc.createECDH('prime256v1'); ua.generateKeys();
+  const auth = nc.randomBytes(16);
+  const b64u = b => Buffer.from(b).toString('base64url');
+  const corpo = Buffer.from(await push.criptografar('{"titulo":"Aula remarcada"}', b64u(ua.getPublicKey()), b64u(auth)));
+  // o celular decifra (implementação independente, com node:crypto)
+  const salt = corpo.subarray(0, 16), idlen = corpo[20], asPub = corpo.subarray(21, 21 + idlen), cifrado = corpo.subarray(21 + idlen);
+  const shared = ua.computeSecret(asPub);
+  const ikm = Buffer.from(nc.hkdfSync('sha256', shared, auth, Buffer.concat([Buffer.from('WebPush: info\0'), ua.getPublicKey(), asPub]), 32));
+  const cek = Buffer.from(nc.hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: aes128gcm\0'), 16));
+  const nonce = Buffer.from(nc.hkdfSync('sha256', ikm, salt, Buffer.from('Content-Encoding: nonce\0'), 12));
+  const d = nc.createDecipheriv('aes-128-gcm', cek, nonce);
+  d.setAuthTag(cifrado.subarray(cifrado.length - 16));
+  const claro = Buffer.concat([d.update(cifrado.subarray(0, cifrado.length - 16)), d.final()]);
+  assert.equal(claro.subarray(0, -1).toString(), '{"titulo":"Aula remarcada"}');
+  assert.equal(claro[claro.length - 1], 2);
+  // assinatura VAPID confere com a chave pública do site
+  const jwt = await push.jwtVapid('https://fcm.googleapis.com/fcm/send/abc', 'https://exemplo.com');
+  const [h, c, s] = jwt.split('.');
+  const pub = Buffer.from(await push.chavePublica(), 'base64url');
+  const chave = nc.createPublicKey({ key: { kty: 'EC', crv: 'P-256', x: b64u(pub.subarray(1, 33)), y: b64u(pub.subarray(33)) }, format: 'jwk' });
+  assert.ok(nc.verify('sha256', Buffer.from(`${h}.${c}`), { key: chave, dsaEncoding: 'ieee-p1363' }, Buffer.from(s, 'base64url')));
+  assert.equal(JSON.parse(Buffer.from(c, 'base64url')).aud, 'https://fcm.googleapis.com');
+});

@@ -6,12 +6,17 @@
 <title><%= typeof titulo !== 'undefined' ? titulo + ' · ' : '' %>Lispector Belém</title>
 <link rel="icon" href="/img/livro.png">
 <link rel="stylesheet" href="/css/style.css">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/img/icone-180.png">
+<meta name="theme-color" content="#1d3366">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Lispector">
 </head>
 <body>
 <% if (user) {
   const menus = {
-    admin: [['/adm','Painel'],['/adm/agenda','Agenda'],['/adm/professores','Professores'],['/adm/responsaveis','Responsáveis'],['/adm/alunos','Alunos'],['/adm/relatorios','Relatórios'],['/adm/financeiro','Financeiro'],['/adm/cancelamentos','Cancelamentos'],['/adm/atrasos','Atrasos'],['/adm/disponibilidades','Disponibilidades'],['/adm/atestados','Atestados'],['/adm/config','Configurações']],
-    professor: [['/professor/agenda','Agendamentos'],['/professor/relatorios','Relatórios'],['/professor/alunos','Meus alunos'],['/professor/disponibilidade','Disponibilidade'],['/professor/saldo','Saldo'],['/professor/contracheque','Contracheque'],['/professor/calendario','Agenda no celular'],['/professor/atestados','Atestados'],['/professor/perfil','Meu perfil']],
+    admin: [['/adm','Painel'],['/adm/agenda','Agenda'],['/adm/professores','Professores'],['/adm/responsaveis','Responsáveis'],['/adm/alunos','Alunos'],['/adm/relatorios','Relatórios'],['/adm/financeiro','Financeiro'],['/adm/cancelamentos','Cancelamentos'],['/adm/atrasos','Atrasos'],['/adm/reposicoes','Reposições'],['/adm/disponibilidades','Disponibilidades'],['/adm/atestados','Atestados'],['/adm/config','Configurações']],
+    professor: [['/professor/agenda','Agendamentos'],['/professor/relatorios','Relatórios'],['/professor/alunos','Meus alunos'],['/professor/disponibilidade','Disponibilidade'],['/professor/saldo','Saldo'],['/professor/contracheque','Contracheque'],['/professor/calendario','Avisos e agenda no celular'],['/professor/atestados','Atestados'],['/professor/perfil','Meu perfil']],
     responsavel: [['/responsavel/cadastro','Cadastro do aluno'],['/responsavel/agenda','Agenda'],['/responsavel/relatorios','Relatórios'],['/responsavel/pagamentos','Pagamentos'],['/responsavel/extrato','Extrato do mês'],['/responsavel/atestados','Atestados'],['/responsavel/solicitacoes','Solicitações']],
     aluno: [['/aluno','Meus horários']],
   };
@@ -45,3 +50,12 @@
 </div>
 <% } %>
 <% if (flash) { %><div class="aviso aviso-<%= flash.tipo %>"><%= flash.texto %></div><% } %>
+<% if (typeof whats !== 'undefined' && whats && whats.length) { %>
+  <% for (const w of whats) { %>
+  <div class="aviso aviso-whats nao-imprimir">
+    <div><strong>Avisar <%= w.nome %> pelo WhatsApp?</strong><br><small><%= w.resumo %></small></div>
+    <% if (w.link) { %><a class="btn btn-whats" href="<%= w.link %>" target="_blank" rel="noopener">Enviar no WhatsApp</a>
+    <% } else { %><a class="btn" href="/adm/professores/<%= w.profId %>">Cadastrar o telefone do professor</a><% } %>
+  </div>
+  <% } %>
+<% } %>

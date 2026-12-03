@@ -1,0 +1,31 @@
+<%#
+  Planilha do dia (linhas = horários, colunas = professores). Recebe: grade { colunas, linhas }, data
+%>
+<div class="doc planilha-doc">
+  <div class="doc-cab">
+    <img src="/img/logo.png" alt="Lispector – Aulas particulares e Reforço Escolar">
+    <div class="doc-id"><strong>Agenda do dia</strong><%= U.diaSemana(data) %>, <%= U.fmtData(data) %></div>
+  </div>
+  <div class="acoes nao-imprimir" style="justify-content:flex-end;margin-bottom:10px">
+    <button type="button" class="btn btn-peq" onclick="document.body.classList.add('so-planilha');window.print();document.body.classList.remove('so-planilha')">Imprimir / salvar em PDF</button>
+  </div>
+  <% if (!grade.colunas.length) { %><p class="vazio">Nenhuma aula nem professor disponível neste dia.</p>
+  <% } else if (!grade.linhas.length) { %><p class="vazio">Nenhuma aula marcada neste dia. Professores disponíveis: <%= grade.colunas.map(c => c.nome).join(', ') %>.</p>
+  <% } else { %>
+  <div class="tabela-wrap"><table class="planilha planilha-dia">
+    <thead><tr><th class="ph-hora">Horário</th><% for (const c of grade.colunas) { %><th><%= c.nome %></th><% } %></tr></thead>
+    <tbody>
+    <% for (const l of grade.linhas) { %>
+      <tr><th class="ph-hora"><%= U.fmtHora(l.ini) %> às <%= U.fmtHora(l.fim) %></th>
+        <% for (const cel of l.celulas) { %>
+          <% if (cel.tipo === 'aula') { %><td><% for (const x of cel.aulas) { %><div class="ph-aula ph-<%= x.status %>" title="<%= U.STATUS[x.status] %>"><b><%= x.aluno_nome %></b><small><%= x.disciplina %><%= x.status === 'nao_confirmada' ? ' · a confirmar' : '' %></small></div><% } %></td>
+          <% } else if (cel.tipo === 'vago') { %><td class="pd-vago">VAGO</td>
+          <% } else { %><td class="pd-x">X</td><% } %>
+        <% } %>
+      </tr>
+    <% } %>
+    </tbody>
+  </table></div>
+  <div class="legenda" style="margin-top:10px"><span class="ph-l-conf">Confirmada</span><span class="ph-l-nc">A confirmar</span><span class="ph-l-real">Realizada</span><span class="pd-l-vago">VAGO = professor disponível e livre</span><span class="pd-l-x">X = indisponível ou ocupado</span></div>
+  <% } %>
+</div>

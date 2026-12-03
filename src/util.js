@@ -139,6 +139,9 @@ function situacaoAula(a) {
   return { texto: a.status === 'confirmada' ? 'Agendada (confirmada)' : 'Agendada', cobrada: false };
 }
 
+// Lista das aulas de um relatório semanal: [{ data, ini, fim }] -> ["Quarta 03/12, 14h às 15h (1h)", ...]
+function textoItens(itens) { return (itens || []).map(x => `${diaSemana(x.data)} ${fmtData(x.data).slice(0, 5)}, ${fmtHora(x.ini)} às ${fmtHora(x.fim)} (${fmtCH(chMinutos(x.ini, x.fim))})`); }
+
 const STATUS = {
   nao_confirmada: 'Não confirmada',
   confirmada: 'Confirmada',
@@ -149,5 +152,5 @@ const STATUS = {
 module.exports = {
   instanteBelem, DIAS, STATUS, pad, agora, agoraTexto, hoje, isoDate, parseDate, addDays, fmtData, fmtHora, fmtMoeda, diaSemana,
   minutos, chMinutos, fmtCH, valorPorCH, semanaDe, mesDe, prazoCancelamento, podeCancelar, textoPrazo, aulaTerminou,
-  podeCancelarForaDoPrazo, subtrairHorarios, icsData, icsTexto, linkGoogleAgenda, sabadoDaSemana, prazoRelatorio, fmtInstante, mesValido, somarMes, fmtMes, fmtMesCurto, FORMAS, situacaoAula,
+  podeCancelarForaDoPrazo, subtrairHorarios, icsData, icsTexto, linkGoogleAgenda, sabadoDaSemana, prazoRelatorio, fmtInstante, mesValido, somarMes, fmtMes, fmtMesCurto, FORMAS, situacaoAula, textoItens,
 };

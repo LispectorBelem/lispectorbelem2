@@ -10,7 +10,8 @@
     <% } else { %>
     <div class="acoes">
       <% for (const a of aulas) { %>
-        <a class="btn" href="?aula=<%= a.id %>"><%= U.fmtData(a.data) %> · <%= a.hora_inicio %> · <%= a.aluno_nome %> (<%= a.disciplina %>)</a>
+        <% if (a.grupo) { if (a.grupo.pronto) { %><a class="btn" href="?aula=<%= a.id %>">Semana de <%= U.fmtData(a.grupo.sem.inicio).slice(0,5) %> · <%= a.aluno_nome %> (<%= a.disciplina %>) · relatório semanal</a><% } } else { %>
+        <a class="btn" href="?aula=<%= a.id %>"><%= U.fmtData(a.data) %> · <%= a.hora_inicio %> · <%= a.aluno_nome %> (<%= a.disciplina %>)</a><% } %>
       <% } %>
     </div>
     <% } %>

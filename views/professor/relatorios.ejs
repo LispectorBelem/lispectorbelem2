@@ -7,9 +7,10 @@
   <div class="tabela-wrap"><table>
     <tr><th>Aula</th><th>Aluno</th><th>Entregar até</th><th></th></tr>
     <% for (const a of pendentes) { const p = a.prazoInfo; %>
-      <tr><td><%= U.fmtData(a.data) %> <%= a.hora_inicio %></td><td><%= a.aluno_nome %> (<%= a.disciplina %>)</td>
+      <tr><td><% if (a.grupo) { %>Semana de <%= U.fmtData(a.grupo.sem.inicio).slice(0,5) %> a <%= U.fmtData(a.grupo.sem.fim).slice(0,5) %><br><small>Relatório semanal: <%= a.grupo.aulas.length %> aula(s)</small><% } else { %><%= U.fmtData(a.data) %> <%= a.hora_inicio %><% } %></td><td><%= a.aluno_nome %> (<%= a.disciplina %>)</td>
         <td><%= p.texto %><% if (p.vencido) { %><br><span class="tag tag-aberto">Prazo encerrado</span><% } %></td>
-        <td><% if (p.podeEntregar) { %><a class="btn btn-peq btn-pri" href="/professor/relatorios/novo?aula=<%= a.id %>">Escrever relatório</a>
+        <td><% if (a.grupo && !a.grupo.pronto) { %><small>Libera depois da última aula da semana (<%= U.diaSemana(a.grupo.ultima.data).toLowerCase() %> <%= U.fmtData(a.grupo.ultima.data).slice(0,5) %> às <%= a.grupo.ultima.hora_fim %>)</small>
+          <% } else if (p.podeEntregar) { %><a class="btn btn-peq btn-pri" href="/professor/relatorios/novo?aula=<%= a.id %>"><%= a.grupo ? 'Escrever relatório da semana' : 'Escrever relatório' %></a>
           <% } else if (!p.liberacao) { %><a class="btn btn-peq" href="/professor/relatorios/novo?aula=<%= a.id %>">Pedir liberação</a>
           <% } else { %><small><%= p.liberacao.situacao === 'pendente' ? 'Pedido aguardando a coordenação' : 'Entrega não liberada' %></small><% } %></td></tr>
     <% } %>
@@ -21,9 +22,9 @@
 <div class="tabela-wrap"><table>
   <tr><th>Data</th><th>Aluno</th><th>Disciplina</th><th>Horário</th><th>CH</th><th>Situação</th><th></th></tr>
   <% for (const r of lista) { %>
-    <tr><td><%= U.fmtData(r.data) %></td><td><%= r.aluno_nome %></td><td><%= r.disciplina %></td><td><%= r.hora_inicio %>–<%= r.hora_fim %></td><td><%= U.fmtCH(r.ch_minutos) %></td>
-      <td><% if (r.situacao === 'rascunho') { %><span class="tag tag-aberto">Rascunho</span><% } else { %><span class="tag tag-pago">Enviado</span><% if (r.atrasado) { %><br><small>Entregue fora do prazo</small><% } %><% } %></td>
-      <td class="acoes"><% if (r.situacao === 'rascunho') { %><a class="btn btn-peq btn-pri" href="/professor/relatorios/<%= r.id %>/revisar">Revisar e enviar</a><% } else { %><a href="/relatorios/<%= r.id %>">Ver</a> · <a href="/relatorios/<%= r.id %>?baixar=1">PDF</a><% } %></td></tr>
+    <tr><td><%= U.fmtData(r.data) %><% if (r.semanal) { %><br><small>semanal</small><% } %></td><td><%= r.aluno_nome %></td><td><%= r.disciplina %></td><td><%= r.semanal ? 'Semana' : r.hora_inicio + '–' + r.hora_fim %></td><td><%= U.fmtCH(r.ch_minutos) %></td>
+      <td><% if (r.situacao === 'rascunho') { %><span class="tag tag-aberto"><%= r.reposicao_situacao === 'negada' ? 'Devolvido: corrigir' : 'Rascunho' %></span><% } else if (r.situacao === 'aguardando') { %><span class="tag tag-aberto">Aguardando a coordenação aprovar a reposição</span><% } else { %><span class="tag tag-pago">Enviado</span><% if (r.atrasado) { %><br><small>Entregue fora do prazo</small><% } %><% } %></td>
+      <td class="acoes"><% if (r.situacao === 'rascunho') { %><a class="btn btn-peq btn-pri" href="/professor/relatorios/<%= r.id %>/revisar">Revisar e enviar</a><% } else if (r.situacao === 'aguardando') { %><a href="/relatorios/<%= r.id %>">Ver</a><% } else { %><a href="/relatorios/<%= r.id %>">Ver</a> · <a href="/relatorios/<%= r.id %>?baixar=1">PDF</a><% } %></td></tr>
   <% } %>
 </table></div>
 <% } %>

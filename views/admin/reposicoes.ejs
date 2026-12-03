@@ -1,0 +1,42 @@
+<%- include('../partials/topo', { titulo: 'Reposições' }) %>
+<h1>Reposições e mudanças de horário</h1>
+<div class="aviso aviso-info">Aqui chegam os relatórios semanais em que o professor informou reposição ou mudança de horário. O relatório só vale (e só entra nos valores) depois que você aprovar. Se devolver, o professor corrige e envia de novo.</div>
+<div class="cartao">
+  <h2 style="margin-top:0">Aguardando sua decisão (<%= pendentes.length %>)</h2>
+  <% if (!pendentes.length) { %><p class="vazio">Nada para aprovar agora.</p><% } %>
+  <% for (const x of pendentes) { const itens = JSON.parse(x.aulas_json || '[]'); const agendadas = x.agenda.map(a => ({ data: a.data, ini: a.hora_inicio, fim: a.hora_fim })); const chAg = agendadas.reduce((s, y) => s + U.chMinutos(y.ini, y.fim), 0); %>
+  <div class="cartao" style="background:#fffaf0">
+    <h3 style="margin-top:0"><%= x.aluno_nome %> – <%= x.disciplina %> · Prof. <%= x.professor_nome %></h3>
+    <div class="linha" style="align-items:start">
+      <div><strong>Na agenda (CH <%= U.fmtCH(chAg) %>)</strong><ul><% for (const t of U.textoItens(agendadas)) { %><li><%= t %></li><% } %></ul></div>
+      <div><strong>Aulas que o professor deu (CH <%= U.fmtCH(x.ch_minutos) %>)</strong><ul><% for (const t of U.textoItens(itens)) { %><li><%= t %></li><% } %></ul></div>
+    </div>
+    <p><strong>Explicação do professor:</strong> <%= x.reposicao %></p>
+    <p class="dica">Valor para o responsável: <%= U.fmtMoeda(x.valor_responsavel) %> · Professor recebe: <%= U.fmtMoeda(x.valor_professor) %></p>
+    <form method="post" action="/adm/reposicoes/<%= x.id %>">
+      <input type="hidden" name="_csrf" value="<%= csrf %>">
+      <input name="resposta" placeholder="Resposta ao professor (obrigatória para devolver)">
+      <div class="acoes" style="margin-top:6px">
+        <button class="btn btn-pri" name="decisao" value="aprovar">Aprovar</button>
+        <button class="btn btn-perigo" name="decisao" value="devolver">Devolver para correção</button>
+        <a class="btn" href="/relatorios/<%= x.id %>">Ver relatório</a>
+        <a class="btn" href="/adm/relatorios/<%= x.id %>/editar">Corrigir eu mesma</a>
+      </div>
+    </form>
+  </div>
+  <% } %>
+</div>
+<div class="cartao">
+  <h2 style="margin-top:0">Já decididas</h2>
+  <% if (!historico.length) { %><p class="vazio">Nenhuma ainda.</p><% } else { %>
+  <div class="tabela-wrap"><table>
+    <tr><th>Semana</th><th>Professor</th><th>Aluno</th><th>CH</th><th>Decisão</th><th></th></tr>
+    <% for (const x of historico) { %>
+      <tr><td><%= U.fmtData(x.data) %></td><td><%= x.professor_nome %></td><td><%= x.aluno_nome %></td><td><%= U.fmtCH(x.ch_minutos) %></td>
+        <td><%= x.reposicao_situacao === 'aprovada' ? 'Aprovada' : 'Devolvida' %><% if (x.reposicao_resposta) { %><br><small><%= x.reposicao_resposta %></small><% } %></td>
+        <td><a href="/relatorios/<%= x.id %>">Ver</a></td></tr>
+    <% } %>
+  </table></div>
+  <% } %>
+</div>
+<%- include('../partials/rodape') %>

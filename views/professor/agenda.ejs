@@ -1,5 +1,6 @@
 <%- include('../partials/topo', { titulo: 'Agendamentos' }) %>
 <div class="cab"><h1>Agendamentos</h1><a class="btn btn-pri" href="/professor/relatorios/novo">+ Novo relatório</a></div>
+<%- include('../partials/push', { compacto: true }) %>
 <%- include('../partials/planilha', { aulas: aulasSemana, sem, titulo: 'Planilha semanal de aulas', subtitulo: 'Prof. ' + prof.nome_completo, mostra: 'aluno', navBase: '?modo=' + per.modo + '&' }) %>
 <p><a class="btn btn-peq" href="/professor/calendario">📅 Colocar minhas aulas na agenda do celular / Google</a></p>
 <h2>Aulas por dia</h2>

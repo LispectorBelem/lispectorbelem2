@@ -33,6 +33,7 @@
   <p class="dica">Aulas fixas se renovam sozinhas toda semana (a agenda sempre mostra as próximas 8 semanas). Para parar, clique em Suspender.</p>
   <%- include('../partials/fixas', { fixas, voltarPara: aqui, mostrarAluno: true }) %>
 </details>
+<% if (grade) { %><%- include('../partials/planilha-dia', { grade, data: per.inicio }) %><h2>Alunos do dia</h2><% } %>
 <div class="cartao">
 <% if (!aulas.length) { %><p class="vazio">Nenhuma aula neste período.</p><% } else { %>
 <div class="tabela-wrap"><table>

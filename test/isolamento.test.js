@@ -304,3 +304,107 @@ test('formulário sem token CSRF é recusado', async () => {
   const r = await fetch(base + '/login', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'username=admin&password=lispector123', redirect: 'manual' });
   assert.equal(r.status, 403);
 });
+
+test('relatório semanal único: uma entrega para as aulas da semana, com reposição aprovada pela coordenação', async () => {
+  const U = require('../src/util');
+  const adm = await entrar('admin');
+  const aluno = await id("SELECT id FROM alunos WHERE nome = 'Júlia Alves'");
+  const prof = await id("SELECT user_id AS id FROM professores WHERE nome_completo = 'Adriano de Souza'");
+  await adm.post('/adm/vinculos', { aluno_id: aluno, professor_id: prof, disciplina: 'Física', valor_hora_responsavel: '60', valor_hora_professor: '40', relatorio_semanal: '1' });
+  const v = await id("SELECT id FROM vinculos WHERE disciplina = 'Física' AND relatorio_semanal = 1");
+  // 3 aulas de 1h na semana passada (seg, qua, sex)
+  const seg = U.addDays(U.semanaDe(U.hoje()).inicio, -7);
+  const a1 = await novaAula(v, seg, '14:00', '15:00');
+  const a2 = await novaAula(v, U.addDays(seg, 2), '14:00', '15:00');
+  const a3 = await novaAula(v, U.addDays(seg, 4), '14:00', '15:00');
+  // o prazo da semana passada pode já ter passado: a coordenação libera
+  await db.run("INSERT INTO liberacoes (aula_id, professor_id, motivo, prazo, situacao) VALUES (?, ?, 'teste', 'x', 'aprovada')", a1, prof);
+  const adriano = await entrar('adriano');
+  const lista = await (await adriano.req('/professor/relatorios')).text();
+  assert.ok(lista.includes('Escrever relatório da semana'));
+  // aula de semanal não aceita relatório individual: vai para o formulário da semana
+  const ind = await adriano.req('/professor/relatorios/novo?aula=' + a1);
+  assert.match(ind.headers.get('location') || '', /\/professor\/relatorios\/semana\?aula=/);
+  assert.ok((await (await adriano.req('/professor/relatorios/semana?aula=' + a1)).text()).includes('CH da semana pela agenda: 3h'));
+  // faltou na quarta: reposição com 2 aulas de 1h30 (seg e sex)
+  // campos repetidos (uma linha por aula dada)
+  const html = await (await adriano.req('/conta/senha')).text();
+  const token = html.match(/name="_csrf" value="([^"]+)"/)[1];
+  const corpo = new URLSearchParams([['_csrf', token], ['aula_id', String(a1)], ['reposicao_on', '1'], ['reposicao', 'Faltou na quarta; repus com duas aulas de 1h30.'],
+    ['r_data', seg], ['r_ini', '14:00'], ['r_fim', '15:30'], ['r_data', U.addDays(seg, 4)], ['r_ini', '14:00'], ['r_fim', '15:30'], ['r_data', ''], ['r_ini', ''], ['r_fim', ''],
+    ['assunto', 'cinemática'], ['desenvolvimento', 'exercícios'], ['desempenho', 'bom'], ['aulas_label', 'Aulas 01 a 03 do mês 11']]);
+  const r2 = await adriano.req('/professor/relatorios/semana', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: corpo });
+  assert.match(r2.headers.get('location') || '', /\/revisar$/);
+  const rel = await db.get('SELECT * FROM relatorios WHERE semanal = 1 AND vinculo_id = ?', v);
+  assert.equal(rel.ch_minutos, 180);
+  assert.equal(rel.valor_responsavel, 180);
+  assert.equal((await db.get('SELECT COUNT(*) n FROM aulas WHERE rel_semanal_id = ?', rel.id)).n, 3);
+  // a semana não aparece mais como pendente e o PDF/visualização mostra a reposição
+  assert.ok(!(await (await adriano.req('/professor/relatorios')).text()).includes('Escrever relatório da semana'));
+  assert.ok((await (await adriano.req(`/professor/relatorios/${rel.id}/revisar`)).text()).includes('Faltou na quarta'));
+  await adriano.post(`/professor/relatorios/${rel.id}/enviar`, {});
+  assert.equal((await db.get('SELECT situacao FROM relatorios WHERE id = ?', rel.id)).situacao, 'aguardando');
+  const pai = await entrar('pai.julia');
+  assert.equal((await pai.req(`/relatorios/${rel.id}`)).status, 404, 'pais só veem depois da aprovação');
+  // coordenação devolve sem resposta: não deixa
+  await adm.post(`/adm/reposicoes/${rel.id}`, { decisao: 'devolver' });
+  assert.equal((await db.get('SELECT situacao FROM relatorios WHERE id = ?', rel.id)).situacao, 'aguardando');
+  assert.ok((await (await adm.req('/adm/reposicoes')).text()).includes('Faltou na quarta'));
+  await adm.post(`/adm/reposicoes/${rel.id}`, { decisao: 'aprovar' });
+  const fim = await db.get('SELECT situacao, reposicao_situacao FROM relatorios WHERE id = ?', rel.id);
+  assert.equal(fim.situacao, 'enviado');
+  assert.equal(fim.reposicao_situacao, 'aprovada');
+  assert.equal((await db.get("SELECT COUNT(*) n FROM aulas WHERE rel_semanal_id = ? AND status = 'realizada'", rel.id)).n, 3);
+  const ver = await (await pai.req(`/relatorios/${rel.id}`)).text();
+  assert.ok(ver.includes('RELATÓRIO SEMANAL') && ver.includes('aprovada pela coordenação'));
+  // no extrato dos pais, o valor da semana aparece uma vez só
+  const ex = await S_extrato(seg);
+  assert.equal(ex.linhas.filter(l => l.disciplina === 'Física' && l.valor > 0).length, 1);
+});
+async function S_extrato(data) {
+  const S = require('../src/services');
+  const resp = await id("SELECT responsavel_id AS id FROM alunos WHERE nome = 'Júlia Alves'");
+  return S.extratoResponsavel(resp, data.slice(0, 7));
+}
+
+test('agenda do dia: horários x professores, VAGO e X; e botão de WhatsApp ao mudar aula', async () => {
+  const adm = await entrar('admin');
+  const prof = await id("SELECT user_id AS id FROM professores WHERE nome_completo = 'Adriano de Souza'");
+  await db.run("UPDATE users SET telefone = '(91) 98888-7777' WHERE id = ?", prof);
+  const dia = '2027-04-05'; // segunda
+  await db.run('INSERT INTO disponibilidades (professor_id, dia_semana, hora_inicio, hora_fim) VALUES (?, 1, ?, ?)', prof, '08:00', '18:00');
+  const pg = await (await adm.req('/adm/agenda?modo=dia&ref=' + dia)).text();
+  assert.ok(pg.includes('Agenda do dia'));
+  const r = await adm.post('/adm/aulas', { vinculo_id: await vJulia(), data: dia, hora_inicio: '14:00', hora_fim: '15:00', status: 'confirmada' });
+  assert.equal(r.status, 302);
+  const pg2 = await (await adm.req('/adm/agenda?modo=dia&ref=' + dia)).text();
+  assert.ok(pg2.includes('wa.me/5591988887777'), 'botão do WhatsApp com a mensagem pronta');
+  assert.ok(pg2.includes('NOVA AULA'));
+  assert.ok(pg2.includes('Júlia Alves') && pg2.includes('14h às 15h'));
+  // a mensagem aparece uma vez só
+  assert.ok(!(await (await adm.req('/adm/agenda?modo=dia&ref=' + dia)).text()).includes('wa.me/5591988887777'));
+});
+
+test('aviso automático: aula remarcada pela coordenação vira aviso no site e notificação no celular do professor', async () => {
+  const http = require('http'); const nc = require('crypto');
+  const recebidos = [];
+  const falso = http.createServer((req, res) => { const p = []; req.on('data', d => p.push(d)); req.on('end', () => { recebidos.push({ h: req.headers, corpo: Buffer.concat(p) }); res.writeHead(201); res.end(); }); });
+  await new Promise(ok => falso.listen(0, ok));
+  const prof = await id("SELECT user_id AS id FROM professores WHERE nome_completo = 'Adriano de Souza'");
+  const ua = nc.createECDH('prime256v1'); ua.generateKeys();
+  await db.run('INSERT INTO push_inscricoes (user_id, endpoint, p256dh, auth) VALUES (?, ?, ?, ?)', prof, `http://127.0.0.1:${falso.address().port}/push/x`, ua.getPublicKey().toString('base64url'), nc.randomBytes(16).toString('base64url'));
+  const aula = await novaAula(await vJulia(), '2027-05-03', '10:00', '11:00');
+  const adm = await entrar('admin');
+  await adm.post(`/adm/aulas/${aula}`, { data: '2027-05-04', hora_inicio: '15:00', hora_fim: '16:00' });
+  falso.close();
+  assert.equal(recebidos.length, 1, 'uma notificação enviada');
+  assert.equal(recebidos[0].h['content-encoding'], 'aes128gcm');
+  assert.match(recebidos[0].h.authorization, /^vapid t=.+, k=.+/);
+  const av = await db.get('SELECT * FROM avisos WHERE user_id = ? ORDER BY id DESC LIMIT 1', prof);
+  assert.equal(av.titulo, 'Aula remarcada');
+  assert.ok(av.texto.includes('04/05/2027') && av.texto.includes('15h às 16h'));
+  // professor vê o aviso no site
+  const adriano = await entrar('adriano');
+  assert.ok((await (await adriano.req('/professor/agenda')).text()).includes('Aula remarcada'));
+  await db.run('DELETE FROM push_inscricoes WHERE user_id = ?', prof);
+});

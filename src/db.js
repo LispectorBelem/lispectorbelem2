@@ -172,6 +172,17 @@ CREATE TABLE IF NOT EXISTS fixas (
   criado_em TEXT NOT NULL DEFAULT (datetime('now','-3 hours'))
 );
 
+-- Aparelhos (celular/computador) que recebem notificações do site
+CREATE TABLE IF NOT EXISTS push_inscricoes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  endpoint TEXT NOT NULL UNIQUE,
+  p256dh TEXT NOT NULL,
+  auth TEXT NOT NULL,
+  aparelho TEXT,
+  criado_em TEXT NOT NULL DEFAULT (datetime('now','-3 hours'))
+);
+
 -- Tentativas de login erradas (proteção contra quem tenta adivinhar senhas)
 CREATE TABLE IF NOT EXISTS login_tentativas (
   chave TEXT PRIMARY KEY,
@@ -207,9 +218,18 @@ const MIGRACOES = [
   'ALTER TABLE aulas ADD COLUMN suspensa INTEGER NOT NULL DEFAULT 0',
   // Link secreto da agenda do professor (Google Agenda / celular)
   'ALTER TABLE professores ADD COLUMN cal_token TEXT',
+  // Relatório semanal único (professor marcado no vínculo faz 1 relatório para as aulas da semana)
+  'ALTER TABLE vinculos ADD COLUMN relatorio_semanal INTEGER NOT NULL DEFAULT 0',
+  'ALTER TABLE aulas ADD COLUMN rel_semanal_id INTEGER',
+  'ALTER TABLE relatorios ADD COLUMN semanal INTEGER NOT NULL DEFAULT 0',
+  'ALTER TABLE relatorios ADD COLUMN aulas_json TEXT',
+  // Reposição/mudança de horário informada no relatório semanal: a coordenação aprova
+  'ALTER TABLE relatorios ADD COLUMN reposicao TEXT',
+  'ALTER TABLE relatorios ADD COLUMN reposicao_situacao TEXT',
+  'ALTER TABLE relatorios ADD COLUMN reposicao_resposta TEXT',
 ];
 // Mude este texto sempre que mudar SCHEMA, MIGRACOES ou as configurações padrão
-const VERSAO_BANCO = '2026-12-01c';
+const VERSAO_BANCO = '2026-12-03b';
 async function migrar() {
   const linha = await db.get("SELECT valor FROM config WHERE chave = 'schema_versao'");
   const feitas = Number(linha && linha.valor) || 0;

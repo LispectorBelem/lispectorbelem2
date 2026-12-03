@@ -48,6 +48,9 @@ function csrf(req, res, next) {
 function flash(req, res, next) {
   res.locals.flash = req.session.flash || null;
   delete req.session.flash;
+  // Botões "Avisar professor pelo WhatsApp" depois de mudanças na agenda (só a coordenação)
+  res.locals.whats = req.session.whats || null;
+  delete req.session.whats;
   req.flash = (tipo, texto) => { req.session.flash = { tipo, texto }; };
   next();
 }

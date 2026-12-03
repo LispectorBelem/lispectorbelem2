@@ -1,0 +1,67 @@
+<%- include('partials/topo', { titulo: 'Relatório semanal' }) %>
+<% const comRep = !!String(rel.reposicao || '').trim();
+   const agendadas = agenda.map(a => ({ data: a.data, ini: a.hora_inicio, fim: a.hora_fim }));
+   const chAgenda = agendadas.reduce((s, x) => s + U.chMinutos(x.ini, x.fim), 0);
+   const linhas = itens.slice();
+   while (linhas.length < agendadas.length + 2) linhas.push({ data: '', ini: '', fim: '' }); %>
+<div class="cab"><h1>Relatório semanal<%= rel.aluno_nome ? ' – ' + rel.aluno_nome : '' %></h1></div>
+<% if (erro) { %><div class="aviso aviso-erro"><%= erro %></div><% } %>
+<% if (rel.reposicao_situacao === 'negada') { %><div class="aviso aviso-erro"><strong>A coordenação devolveu este relatório para correção.</strong><% if (rel.reposicao_resposta) { %><br>Resposta: <%= rel.reposicao_resposta %><% } %></div><% } %>
+<form method="post" action="<%= acao %>" class="cartao">
+  <input type="hidden" name="_csrf" value="<%= csrf %>">
+  <% if (aulaId) { %><input type="hidden" name="aula_id" value="<%= aulaId %>"><% } %>
+  <div class="linha">
+    <label>Professor(a)<% if (admin) { %><input name="professor_nome" value="<%= professorNome %>"><% } else { %><input value="<%= professorNome %>" readonly><% } %></label>
+    <label>Aluno(a)<input value="<%= rel.aluno_nome || '' %>" readonly></label>
+    <label>Disciplina<input value="<%= rel.disciplina || '' %>" readonly></label>
+    <label>Cabeçalho (aulas do mês)<input name="aulas_label" value="<%= rel.aulas_label || '' %>" placeholder="Ex.: Aulas 04 a 06 do mês 12"></label>
+  </div>
+
+  <h2>Aulas da semana na agenda</h2>
+  <% if (!agendadas.length) { %><p class="vazio">Nenhuma aula da agenda ligada a este relatório.</p><% } else { %>
+  <ul><% for (const t of U.textoItens(agendadas)) { %><li><%= t %></li><% } %></ul>
+  <p><strong>CH da semana pela agenda: <%= U.fmtCH(chAgenda) %></strong></p>
+  <% } %>
+
+  <% if (!admin) { %>
+  <label class="check" style="display:flex;gap:8px;align-items:center;font-weight:600;margin-top:10px">
+    <input type="checkbox" name="reposicao_on" value="1" id="rep-on" style="width:auto" <%= comRep ? 'checked' : '' %>>
+    Houve reposição ou mudança de horário nesta semana (pedir à coordenação para registrar)</label>
+  <% } else { %><input type="hidden" name="reposicao_on" value="1"><% } %>
+  <div id="rep-box" class="cartao" style="background:#fffaf0;<%= admin || comRep ? '' : 'display:none' %>">
+    <p class="dica" style="margin-top:0"><%= admin ? 'Aulas que valem para este relatório (a CH e o valor são calculados por elas).' : 'Escreva as aulas que você realmente deu nesta semana (data, início e fim). Ex.: o aluno tinha 3 aulas de 1h, faltou em uma, e você repôs com 2 aulas de 1h30. A coordenação confere e aprova.' %></p>
+    <div class="tabela-wrap"><table>
+      <tr><th>Data</th><th>Início</th><th>Fim</th></tr>
+      <% for (const x of linhas) { %>
+        <tr><td><input type="date" name="r_data" value="<%= x.data %>"></td><td><input type="time" name="r_ini" value="<%= x.ini %>"></td><td><input type="time" name="r_fim" value="<%= x.fim %>"></td></tr>
+      <% } %>
+    </table></div>
+    <% if (!admin) { %>
+    <label>O que mudou e por quê?<textarea name="reposicao" rows="3" placeholder="Ex.: O aluno faltou na quarta (03/12). A reposição foi feita na quinta e na sexta, com aulas de 1h30."><%= rel.reposicao || '' %></textarea></label>
+    <p class="dica">Esse texto aparece no relatório, para os pais e a coordenação.</p>
+    <% } else if (rel.reposicao) { %>
+    <label>Reposição (texto do professor, aparece no relatório)<textarea name="reposicao" rows="3"><%= rel.reposicao %></textarea></label>
+    <% } %>
+  </div>
+
+  <% if (rel.tipo !== 'falta') { %>
+  <label>Assunto das aulas<input name="assunto" value="<%= rel.assunto || '' %>" required></label>
+  <label>Desenvolvimento<textarea name="desenvolvimento" rows="6" required><%= rel.desenvolvimento || '' %></textarea></label>
+  <label>Desempenho<textarea name="desempenho" rows="8" required><%= rel.desempenho || '' %></textarea></label>
+  <% } %>
+  <% if (admin) { %>
+    <% if (rel.situacao !== 'rascunho') { %>
+    <label>O que estava errado? (se mudar as aulas/CH, o professor recebe um aviso com este texto)
+      <textarea name="motivo" rows="2"></textarea></label>
+    <% } %>
+    <button class="btn btn-pri">Salvar relatório</button>
+  <% } else { %>
+    <p class="dica">Os valores são definidos pela coordenação. No próximo passo você revisa o relatório antes de enviar.</p>
+    <button class="btn btn-pri">Revisar antes de enviar</button>
+  <% } %>
+</form>
+<script>
+  const on = document.getElementById('rep-on'), box = document.getElementById('rep-box');
+  if (on) on.addEventListener('change', () => { box.style.display = on.checked ? '' : 'none'; });
+</script>
+<%- include('partials/rodape') %>

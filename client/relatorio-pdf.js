@@ -20,7 +20,7 @@ function fundo(d, timbrado) { d.image(timbrado, 0, 0, { width: W, height: H }); 
 
 function nomeArquivo(r) {
   const limpa = s => String(s || '').replace(/[\\/:*?"<>|]/g, '').trim();
-  return `${U.fmtData(r.data).replace(/\//g, '.')} - Relatório Lispector - ${limpa(r.aluno_nome)} - Profº ${limpa(r.professor_nome)} (${limpa(r.disciplina).toUpperCase()}).pdf`;
+  return `${U.fmtData(r.data).replace(/\//g, '.')} - Relatório Lispector${r.semanal ? ' semanal' : ''} - ${limpa(r.aluno_nome)} - Profº ${limpa(r.professor_nome)} (${limpa(r.disciplina).toUpperCase()}).pdf`;
 }
 
 function desenhar(r, timbrado) {
@@ -43,7 +43,7 @@ function desenhar(r, timbrado) {
     doc.text(label, 72, 90, { width: 112, align: 'center' });
   }
   doc.fontSize(12.5).text(`Prof: ${r.professor_nome}`, 170, 99, { width: 255, align: 'center' });
-  doc.fontSize(11).text(`Data: ${U.fmtData(r.data)}`, 430, 104, { width: 135, align: 'right' });
+  doc.fontSize(r.semanal ? 10 : 11).text(`Data: ${r.data_txt || U.fmtData(r.data)}`, 420, 104, { width: 145, align: 'right' });
 
   // Aluno / horário / CH
   const centro = (partes, y) => {
@@ -54,15 +54,23 @@ function desenhar(r, timbrado) {
       x += doc.widthOfString(t);
     }
   };
-  centro([['Helvetica-Bold', 'ALUNO: '], ['Helvetica', String(r.aluno_nome).toUpperCase()]], 166);
-  centro([['Helvetica-Bold', 'HORÁRIO DE AULA: '], ['Helvetica', `${U.fmtHora(r.hora_inicio)} às ${U.fmtHora(r.hora_fim)}   `],
-    ['Helvetica-Bold', 'CH: '], ['Helvetica', U.fmtCH(r.ch_minutos)]], 186);
+  let yTitulo = 232;
+  if (r.semanal) {
+    // Relatório semanal: aluno + CH da semana e, abaixo, a lista das aulas dadas
+    centro([['Helvetica-Bold', 'ALUNO: '], ['Helvetica', `${String(r.aluno_nome).toUpperCase()}   `], ['Helvetica-Bold', 'CH DA SEMANA: '], ['Helvetica', U.fmtCH(r.ch_minutos)]], 166);
+    doc.font('Helvetica').fontSize(10).fillColor('#111').text(`Aulas: ${r.aulas_txt || ''}`, ML, 186, { width: W - ML - MR, align: 'center', lineGap: 3 });
+    yTitulo = Math.max(232, doc.y + 16);
+  } else {
+    centro([['Helvetica-Bold', 'ALUNO: '], ['Helvetica', String(r.aluno_nome).toUpperCase()]], 166);
+    centro([['Helvetica-Bold', 'HORÁRIO DE AULA: '], ['Helvetica', `${U.fmtHora(r.hora_inicio)} às ${U.fmtHora(r.hora_fim)}   `],
+      ['Helvetica-Bold', 'CH: '], ['Helvetica', U.fmtCH(r.ch_minutos)]], 186);
+  }
 
   doc.font('Helvetica-Bold').fontSize(11).fillColor('#111')
-    .text(`RELATÓRIO DE AULA – ${String(r.disciplina).toUpperCase()}`, 0, 232, { width: W, align: 'center' });
+    .text(`${r.semanal ? 'RELATÓRIO SEMANAL' : 'RELATÓRIO DE AULA'} – ${String(r.disciplina).toUpperCase()}`, 0, yTitulo, { width: W, align: 'center' });
 
   // Corpo
-  let y = 276;
+  let y = yTitulo + 44;
   const largura = W - ML - MR;
   const opts = { width: largura, align: 'justify', lineGap: 6 };
   const secao = (titulo, texto) => {
@@ -75,7 +83,8 @@ function desenhar(r, timbrado) {
       .font('Helvetica').text(conteudo || '—', opts);
     y = doc.y + 18;
   };
-  secao('Assunto da aula', r.assunto);
+  if (r.reposicao) secao(r.reposicao_titulo || 'Reposição / mudança de horário', r.reposicao);
+  secao(r.semanal ? 'Assunto das aulas' : 'Assunto da aula', r.assunto);
   secao('Desenvolvimento', r.desenvolvimento);
   secao('Desempenho', r.desempenho);
 

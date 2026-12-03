@@ -71,6 +71,25 @@ app.use(async (req, res, next) => {
     ? await db.all('SELECT * FROM avisos WHERE user_id = ? AND ciente_em IS NULL ORDER BY id', req.user.id) : [];
   next();
 });
+// ---------- Avisos no celular (notificações) ----------
+const push = require('./push');
+app.get('/push/chave', exigirLogin, async (req, res) => res.json({ chave: await push.chavePublica() }));
+app.post('/push/inscrever', exigirLogin, async (req, res) => {
+  const { endpoint, p256dh, auth } = req.body;
+  if (!/^https:\/\/[^\s]{10,900}$/.test(endpoint || '') || !/^[\w-]{60,120}$/.test(p256dh || '') || !/^[\w-]{16,40}$/.test(auth || '')) return res.status(400).json({ ok: false });
+  await db.run(`INSERT INTO push_inscricoes (user_id, endpoint, p256dh, auth, aparelho) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT(endpoint) DO UPDATE SET user_id = excluded.user_id, p256dh = excluded.p256dh, auth = excluded.auth`, req.user.id, endpoint, p256dh, auth, String(req.get('user-agent') || '').slice(0, 200));
+  res.json({ ok: true });
+});
+app.post('/push/sair', exigirLogin, async (req, res) => {
+  await db.run('DELETE FROM push_inscricoes WHERE endpoint = ? AND user_id = ?', String(req.body.endpoint || ''), req.user.id);
+  res.json({ ok: true });
+});
+app.post('/push/teste', exigirLogin, async (req, res) => {
+  const n = await push.enviarPush(req.user.id, { titulo: 'Lispector Belém', texto: 'Teste: os avisos no celular estão funcionando!', url: '/' }, `https://${req.get('host')}`);
+  res.json({ ok: n > 0, enviados: n });
+});
+
 app.post('/avisos/:id/ciente', exigirLogin, async (req, res) => {
   await db.run("UPDATE avisos SET ciente_em = datetime('now','-3 hours') WHERE id = ? AND user_id = ?", req.params.id, req.user.id);
   const volta = (req.get('referer') || '/').replace(/^https?:\/\/[^/]+/, '');

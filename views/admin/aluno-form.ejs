@@ -44,6 +44,7 @@
         <label><%= v.professor_nome %><input name="disciplina" value="<%= v.disciplina %>"></label>
         <label>Responsável paga (R$/h)<input name="valor_hora_responsavel" inputmode="decimal" value="<%= v.valor_hora_responsavel %>"></label>
         <label>Professor recebe (R$/h)<input name="valor_hora_professor" inputmode="decimal" value="<%= v.valor_hora_professor %>"></label>
+        <label class="check" style="display:flex;gap:6px;align-items:center;font-weight:600"><input type="checkbox" name="relatorio_semanal" value="1" style="width:auto" <%= v.relatorio_semanal ? 'checked' : '' %>> Relatório semanal único</label>
         <div class="acoes" style="margin-bottom:12px"><button class="btn btn-peq">Salvar</button></div>
       </form>
       <div style="margin:-4px 0 12px"><%- include('../partials/excluir', { tipo: 'vinculo', id: v.id, aviso: 'Remover este professor do aluno? Aulas e relatórios desse vínculo também serão apagados.', rotulo: 'Remover vínculo' }) %></div>
@@ -59,6 +60,8 @@
         <label>Responsável paga (R$/h)<input name="valor_hora_responsavel" inputmode="decimal" required></label>
         <label>Professor recebe (R$/h)<input name="valor_hora_professor" inputmode="decimal" required></label>
       </div>
+      <label class="check" style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" name="relatorio_semanal" value="1" style="width:auto">
+        Relatório semanal único: o professor faz um relatório só para todas as aulas da semana deste aluno (e pode pedir à coordenação para registrar reposição ou mudança de horário)</label>
       <button class="btn btn-pri">Vincular</button>
     </form>
   </div>

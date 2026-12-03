@@ -1,7 +1,12 @@
 <%- include('partials/topo', { titulo: 'Relatório de aula' }) %>
-<% const rascunho = r.situacao === 'rascunho'; %>
+<% const rascunho = r.situacao === 'rascunho';
+   const itensS = r.semanal ? JSON.parse(r.aulas_json || '[]') : [];
+   const listaS = U.textoItens(itensS);
+   const dataTxt = r.semanal && itensS.length > 1 ? U.fmtData(itensS[0].data).slice(0, 5) + ' a ' + U.fmtData(itensS[itensS.length - 1].data) : U.fmtData(r.data);
+   const repTxt = String(r.reposicao || '').trim();
+   const repSit = { pendente: ' (aguardando aprovação da coordenação)', aprovada: ' (aprovada pela coordenação)', negada: ' (devolvida pela coordenação)' }[r.reposicao_situacao] || ''; %>
 <div class="cab nao-imprimir">
-  <h1>Relatório de aula<% if (rascunho) { %> <span class="tag tag-aberto">Rascunho – ainda não enviado</span><% } %></h1>
+  <h1><%= r.semanal ? 'Relatório semanal' : 'Relatório de aula' %><% if (rascunho) { %> <span class="tag tag-aberto">Rascunho – ainda não enviado</span><% } %><% if (r.situacao === 'aguardando') { %> <span class="tag tag-aberto">Aguardando a coordenação aprovar a reposição</span><% } %></h1>
   <div class="acoes">
     <button type="button" class="btn <%= rascunho ? '' : 'btn-pri' %>" id="btn-baixar">Baixar PDF</button>
     <button type="button" class="btn" id="btn-abrir">Abrir PDF</button>
@@ -11,7 +16,8 @@
 <% if (user.role === 'professor' && rascunho) { %>
 <div class="cartao nao-imprimir" style="border:2px solid var(--alerta)">
   <h2 style="margin-top:0">Você não quer revisar o relatório antes de enviar à coordenação?</h2>
-  <p>Leia com atenção o relatório abaixo: aluno, data, horário, CH e os textos. <strong>Depois de enviado, ele não pode mais ser alterado nem enviado de novo</strong> (cada aula tem um único relatório).</p>
+  <p>Leia com atenção o relatório abaixo: aluno, data, horário, CH e os textos. <strong>Depois de enviado, ele não pode mais ser alterado nem enviado de novo</strong> (<%= r.semanal ? 'um único relatório para as aulas da semana' : 'cada aula tem um único relatório' %>).</p>
+  <% if (repTxt) { %><p class="aviso aviso-info">Você informou reposição/mudança de horário. Depois de enviado, o relatório vai para a coordenação aprovar.</p><% } %>
   <div class="acoes">
     <a class="btn" href="/professor/relatorios/<%= r.id %>/editar">Quero corrigir</a>
     <form method="post" action="/professor/relatorios/<%= r.id %>/enviar" onsubmit="return confirm('Revisou tudo? Depois de enviado, o relatório não pode mais ser alterado.')">
@@ -23,17 +29,23 @@
   <% const m = (r.aulas_label || '').match(/^(.*?)\s+(do mês.*)$/i); %>
   <div class="f-aulas"><% if (m) { %><%= m[1] %><br><%= m[2] %><% } else { %><%= r.aulas_label || '' %><% } %></div>
   <div class="f-prof">Prof: <%= r.professor_nome %></div>
-  <div class="f-data">Data: <%= U.fmtData(r.data) %></div>
+  <div class="f-data">Data: <%= dataTxt %></div>
+  <% if (r.semanal) { %>
+  <div class="f-aluno"><b>ALUNO:</b> <%= String(r.aluno_nome).toUpperCase() %> &nbsp; <b>CH DA SEMANA:</b> <%= U.fmtCH(r.ch_minutos) %><br><b>AULAS:</b> <%= listaS.join(' · ') %></div>
+  <% } else { %>
   <div class="f-aluno"><b>ALUNO:</b> <%= String(r.aluno_nome).toUpperCase() %><br><b>HORÁRIO DE AULA:</b> <%= U.fmtHora(r.hora_inicio) %> às <%= U.fmtHora(r.hora_fim) %> &nbsp; <b>CH:</b> <%= U.fmtCH(r.ch_minutos) %></div>
-  <div class="f-titulo">RELATÓRIO DE AULA – <%= String(r.disciplina).toUpperCase() %></div>
+  <% } %>
+  <div class="f-titulo"><%= r.semanal ? 'RELATÓRIO SEMANAL' : 'RELATÓRIO DE AULA' %> – <%= String(r.disciplina).toUpperCase() %></div>
   <div class="f-corpo">
-    <p><b>Assunto da aula:</b> <%= r.assunto %></p>
+    <% if (repTxt) { %><p><b>Reposição / mudança de horário<%= repSit %>:</b> <%= repTxt %></p><% } %>
+    <p><b><%= r.semanal ? 'Assunto das aulas' : 'Assunto da aula' %>:</b> <%= r.assunto %></p>
     <p><b>Desenvolvimento:</b> <%= r.desenvolvimento %></p>
     <p><b>Desempenho:</b> <%= r.desempenho %></p>
   </div>
 </div>
 <p class="dica nao-imprimir" style="text-align:center">Textos longos continuam em uma segunda página no PDF.</p>
-<% const dadosPDF = { id: r.id, aulas_label: r.aulas_label, professor_nome: r.professor_nome, aluno_nome: r.aluno_nome, disciplina: r.disciplina, data: r.data, hora_inicio: r.hora_inicio, hora_fim: r.hora_fim, ch_minutos: r.ch_minutos, assunto: r.assunto, desenvolvimento: r.desenvolvimento, desempenho: r.desempenho }; %>
+<% const dadosPDF = { id: r.id, aulas_label: r.aulas_label, professor_nome: r.professor_nome, aluno_nome: r.aluno_nome, disciplina: r.disciplina, data: r.data, hora_inicio: r.hora_inicio, hora_fim: r.hora_fim, ch_minutos: r.ch_minutos, assunto: r.assunto, desenvolvimento: r.desenvolvimento, desempenho: r.desempenho,
+     semanal: !!r.semanal, data_txt: dataTxt, aulas_txt: listaS.join(' · '), reposicao: repTxt ? repTxt : null, reposicao_titulo: 'Reposição / mudança de horário' + repSit }; %>
 <script type="application/json" id="dados-relatorio"><%- JSON.stringify(dadosPDF).replace(/</g, '\\u003c') %></script>
 <script type="module" src="/js/relatorio-pdf.js"></script>
 <script type="module">

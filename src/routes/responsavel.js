@@ -4,6 +4,7 @@ const { db, getConfig } = require('../db');
 const U = require('../util');
 const { guardar } = require('../storage');
 const S = require('../services');
+const { avisarProfessor, origemDe } = require('../avisar');
 const { exigirLogin, exigirPerfil, uploadDoc } = require('../auth');
 
 const r = express.Router();
@@ -124,6 +125,9 @@ r.post('/aulas/:id/cancelar', uploadDoc.single('arquivo'), async (req, res) => {
       ? 'Aula cancelada fora do prazo, com atestado. A coordenação vai analisar o atestado e remarcar a aula (sem cobrança).'
       : 'Aula cancelada fora do prazo. Sem atestado médico, ela será cobrada. Se tiver atestado, envie pela agenda.');
   }
+  // O professor vê o aviso no site (fecha com "Ciente") e a aula some da agenda dele
+  await avisarProfessor(aula.professor_id, `Aula cancelada pelo responsável: ${aula.aluno_nome} (${U.fmtData(aula.data)})`,
+    `A aula de ${aula.disciplina} de ${U.diaSemana(aula.data).toLowerCase()} ${U.fmtData(aula.data)}, das ${U.fmtHora(aula.hora_inicio)} às ${U.fmtHora(aula.hora_fim)}, foi cancelada pelo responsável${noPrazo ? '' : ' (fora do prazo)'}.`, origemDe(req));
   res.redirect(voltar);
 });
 

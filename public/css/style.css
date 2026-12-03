@@ -226,3 +226,12 @@ tfoot td { font-weight: 700; background: #f8f9fc; }
   @page { size: landscape; margin: 10mm; }
 }
 @media print { body.so-planilha main > *:not(.planilha-doc) { display: none !important; } }
+/* Planilha do dia (horários x professores) */
+.planilha-dia td.pd-vago { color: var(--ok); font-weight: 700; text-align: center; background: #f2fbf5; }
+.planilha-dia td.pd-x { color: #9ca3af; font-weight: 700; text-align: center; }
+.legenda .pd-l-vago::before { background: var(--ok); }
+.legenda .pd-l-x::before { background: #9ca3af; }
+/* Botão de aviso pelo WhatsApp */
+.aviso-whats { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: space-between; background: #eafaf0; border: 1px solid #25d366; }
+.btn-whats { background: #25d366; color: #fff; border-color: #1ea952; }
+.btn-whats:hover { background: #1ea952; color: #fff; }
