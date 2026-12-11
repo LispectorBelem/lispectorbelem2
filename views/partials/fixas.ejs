@@ -6,7 +6,8 @@
     <tr><td>Toda <%= U.DIAS[f.dia_semana].toLowerCase() %><br><%= f.hora_inicio %>–<%= f.hora_fim %></td>
       <% if (mostrarAluno) { %><td><a href="/adm/alunos/<%= f.aluno_id %>"><%= f.aluno_nome %></a></td><% } %>
       <td><%= f.professor_nome %> – <%= f.disciplina %></td>
-      <td><% if (!f.ativa) { %><span class="tag tag-cancelada" style="text-decoration:none">Suspensa</span><% } else if (f.confirmada) { %><span class="tag tag-confirmada">Ativa · confirmada</span><% } else { %><span class="tag tag-nao_confirmada">Ativa · a confirmar</span><% } %></td>
+      <td><% if (!f.ativa) { %><span class="tag tag-cancelada" style="text-decoration:none">Suspensa</span><% } else if (f.confirmada) { %><span class="tag tag-confirmada">Ativa · confirmada</span><% } else { %><span class="tag tag-nao_confirmada">Ativa · a confirmar</span><% } %>
+        <% if (f.ativa && f.recusada_em) { %><br><span class="tag" style="background:#fde8e8;color:var(--vermelho)">Recusada pelo professor</span><% if (f.recusa_motivo) { %><br><small><%= f.recusa_motivo %></small><% } %><% } else if (f.ativa && f.ciente_em) { %><br><small style="color:var(--ok)">✓ Professor ciente</small><% } %></td>
       <td><div class="acoes">
         <% const botao = (acao, rot, classe, aviso) => { %>
           <form method="post" action="/adm/fixas/<%= f.id %>/<%= acao %>" <% if (aviso) { %>onsubmit="return confirm('<%= aviso %>')"<% } %>><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="voltar" value="<%= voltarPara %>"><button class="btn btn-peq <%= classe %>"><%= rot %></button></form>

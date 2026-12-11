@@ -4,16 +4,22 @@
 %>
 <% const dias = []; for (let i = 0; i < 7; i++) { const d = U.addDays(sem.inicio, i); if (i < 6 || aulas.some(x => x.data === d)) dias.push(d); }
    const faixas = [...new Set(aulas.map(x => x.hora_inicio + '|' + x.hora_fim))].sort();
-   const nb = typeof navBase !== 'undefined' ? navBase : '?'; %>
+   const nb = typeof navBase !== 'undefined' ? navBase : '?';
+   const comNav = typeof semNav === 'undefined' || !semNav;
+   const soTabela = typeof semCab !== 'undefined' && semCab; %>
+<% if (soTabela) { %>
+  <h3 style="margin:14px 0 6px">Semana de <%= U.fmtData(sem.inicio) %> a <%= U.fmtData(sem.fim) %></h3>
+<% } else { %>
 <div class="doc planilha-doc">
   <div class="doc-cab">
     <img src="/img/logo.png" alt="Lispector – Aulas particulares e Reforço Escolar">
     <div class="doc-id"><strong><%= titulo %></strong><% if (typeof subtitulo !== 'undefined' && subtitulo) { %><%= subtitulo %><br><% } %>Semana de <%= U.fmtData(sem.inicio) %> a <%= U.fmtData(sem.fim) %></div>
   </div>
   <div class="acoes nao-imprimir" style="justify-content:space-between;margin-bottom:10px">
-    <div class="nav-per"><a href="<%= nb %>ref=<%= U.addDays(sem.inicio, -7) %>" aria-label="Semana anterior">‹</a><strong>Semana</strong><a href="<%= nb %>ref=<%= U.addDays(sem.inicio, 7) %>" aria-label="Próxima semana">›</a><a class="hoje" href="<%= nb %>ref=<%= U.hoje() %>">Hoje</a></div>
+    <% if (comNav) { %><div class="nav-per"><a href="<%= nb %>ref=<%= U.addDays(sem.inicio, -7) %>" aria-label="Semana anterior">‹</a><strong>Semana</strong><a href="<%= nb %>ref=<%= U.addDays(sem.inicio, 7) %>" aria-label="Próxima semana">›</a><a class="hoje" href="<%= nb %>ref=<%= U.hoje() %>">Hoje</a></div><% } else { %><span></span><% } %>
     <button type="button" class="btn btn-peq" onclick="document.body.classList.add('so-planilha');window.print();document.body.classList.remove('so-planilha')">Imprimir / salvar em PDF</button>
   </div>
+<% } %>
   <% if (!faixas.length) { %><p class="vazio">Nenhuma aula nesta semana.</p><% } else { %>
   <div class="tabela-wrap"><table class="planilha">
     <thead><tr><th class="ph-hora">Horário</th><% for (const d of dias) { %><th class="<%= d === U.hoje() ? 'ph-hoje' : '' %>"><%= U.diaSemana(d) %><small><%= U.fmtData(d).slice(0,5) %></small></th><% } %></tr></thead>
@@ -34,4 +40,4 @@
   </table></div>
   <div class="legenda" style="margin-top:10px"><span class="ph-l-conf">Confirmada</span><span class="ph-l-nc">A confirmar</span><span class="ph-l-real">Realizada</span><span class="ph-l-canc">Cancelada</span></div>
   <% } %>
-</div>
+<% if (!soTabela) { %></div><% } %>

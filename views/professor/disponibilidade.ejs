@@ -1,10 +1,14 @@
 <%- include('../partials/topo', { titulo: 'Disponibilidade' }) %>
 <h1>Minha disponibilidade</h1>
-<p class="dica">Informe os dias e horários em que você pode dar aula. A coordenação usa isso para agendar.</p>
+<div class="aviso aviso-info">A coordenação só consegue marcar aula <strong>dentro dos seus horários disponíveis</strong>. Nos horários <strong>indisponíveis</strong>, nenhuma aula pode ser marcada. Revise sua disponibilidade toda segunda-feira.</div>
 <div class="dois">
   <form method="post" action="/professor/disponibilidade" class="cartao">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
     <h2 style="margin-top:0">Adicionar horário</h2>
+    <fieldset><legend>Este horário é</legend><div class="opcoes">
+      <label><input type="radio" name="tipo" value="disponivel" checked> <b style="color:var(--ok)">Disponível</b></label>
+      <label><input type="radio" name="tipo" value="indisponivel"> <b style="color:var(--vermelho)">Indisponível</b></label>
+    </div></fieldset>
     <fieldset><legend>Dias</legend><div class="opcoes">
       <% [1,2,3,4,5,6,0].forEach(d => { %><label><input type="checkbox" name="dia_semana" value="<%= d %>"><%= U.DIAS[d] %></label><% }) %>
     </div></fieldset>
@@ -12,14 +16,16 @@
       <label>Das<input type="time" name="hora_inicio" required></label>
       <label>Até<input type="time" name="hora_fim" required></label>
     </div>
+    <label id="campo-bairro" style="display:none">Bairro onde você vai estar nesse horário<input name="bairro" placeholder="Ex.: Marco, Umarizal, Nazaré"></label>
     <button class="btn btn-pri">Adicionar</button>
   </form>
   <div class="cartao">
     <h2 style="margin-top:0">Horários informados (toda semana)</h2>
-    <% if (!lista.length) { %><p class="vazio">Nenhum horário informado.</p><% } else { %>
+    <% if (!lista.length) { %><p class="vazio">Nenhum horário informado. Sem disponibilidade, a coordenação não consegue marcar aulas para você.</p><% } else { %>
     <table>
-      <% for (const d of lista) { %>
+      <% for (const d of lista) { const ind = d.tipo === 'indisponivel'; %>
         <tr><td><%= U.DIAS[d.dia_semana] %></td><td><%= d.hora_inicio %>–<%= d.hora_fim %></td>
+          <td><% if (ind) { %><b class="txt-indisp">INDISPONÍVEL</b><% if (d.bairro) { %><br><small>Bairro: <%= d.bairro %></small><% } %><% } else { %><b style="color:var(--ok)">Disponível</b><% } %></td>
           <td class="num"><form method="post" action="/professor/disponibilidade/<%= d.id %>/excluir"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn btn-peq btn-perigo">Remover</button></form></td></tr>
       <% } %>
     </table>
@@ -29,4 +35,11 @@
 <div class="cartao" style="margin-top:16px">
   <%- include('../partials/livres', { dias, sem, navBase: '?', mostrarNome: false, mostrarAulas: true }) %>
 </div>
+<script>
+  (function () {
+    const c = document.getElementById('campo-bairro'), i = c.querySelector('input');
+    const f = () => { const ind = document.querySelector('input[name=tipo]:checked').value === 'indisponivel'; c.style.display = ind ? '' : 'none'; i.required = ind; };
+    document.querySelectorAll('input[name=tipo]').forEach(r => r.addEventListener('change', f)); f();
+  })();
+</script>
 <%- include('../partials/rodape') %>

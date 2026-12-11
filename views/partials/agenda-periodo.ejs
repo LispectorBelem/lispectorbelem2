@@ -1,0 +1,23 @@
+<%#
+  Agenda de pais e alunos: escolhe Semana ou Mês e mostra em tabela (dias x horários).
+  Recebe: per (S.periodo), aulas (do período), titulo, subtitulo, mostra
+%>
+<%- include('periodo', { per, semDia: true }) %>
+<% if (per.modo === 'mes') {
+     const semanas = []; let s0 = U.semanaDe(per.inicio).inicio;
+     while (s0 <= per.fim) { semanas.push({ inicio: s0, fim: U.addDays(s0, 6) }); s0 = U.addDays(s0, 7); } %>
+<div class="doc planilha-doc">
+  <div class="doc-cab">
+    <img src="/img/logo.png" alt="Lispector – Aulas particulares e Reforço Escolar">
+    <div class="doc-id"><strong><%= titulo %></strong><% if (subtitulo) { %><%= subtitulo %><br><% } %><%= U.fmtMes(per.inicio.slice(0, 7)) %></div>
+  </div>
+  <div class="acoes nao-imprimir" style="justify-content:flex-end;margin-bottom:10px">
+    <button type="button" class="btn btn-peq" onclick="document.body.classList.add('so-planilha');window.print();document.body.classList.remove('so-planilha')">Imprimir / salvar em PDF</button>
+  </div>
+  <% for (const sm of semanas) { %>
+    <%- include('planilha', { aulas: aulas.filter(x => x.data >= sm.inicio && x.data <= sm.fim && x.data >= per.inicio && x.data <= per.fim), sem: sm, titulo, subtitulo, mostra, semNav: true, semCab: true }) %>
+  <% } %>
+</div>
+<% } else { %>
+  <%- include('planilha', { aulas, sem: { inicio: per.inicio, fim: per.fim }, titulo, subtitulo, mostra, semNav: true }) %>
+<% } %>

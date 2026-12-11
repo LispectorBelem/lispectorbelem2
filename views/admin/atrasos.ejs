@@ -1,31 +1,27 @@
 <%- include('../partials/topo', { titulo: 'Atrasos' }) %>
 <h1>Relatórios fora do prazo</h1>
-<div class="aviso aviso-info">Os relatórios da semana fecham no sábado às 14h (às 21h para quem tem aula no sábado). Depois disso, o professor precisa pedir liberação aqui, com o motivo.</div>
+<div class="aviso aviso-info">Os relatórios da semana fecham no sábado às 14h (às 21h para quem tem aula no sábado). O relatório atrasado é liberado sozinho na segunda-feira às 10h, e o professor recebe o aviso "RELATÓRIO EM ATRASO LIBERADO".
+  Se a aula aconteceu, toque em <strong>Marcar como realizada</strong>: o valor vai para o extrato dos pais e o professor <strong>não</strong> é avisado. O valor do professor fica retido e entra no saldo dele no dia 10 do mês seguinte.</div>
 <div class="cartao">
-  <h2 style="margin-top:0">Atrasos por professor</h2>
-  <% if (!porProfessor.length) { %><p class="vazio">Nenhum atraso registrado.</p><% } else { %>
+  <h2 style="margin-top:0">Aulas sem relatório depois do prazo</h2>
+  <% if (!aulas.length) { %><p class="vazio">Nenhum relatório atrasado.</p><% } else { %>
   <div class="tabela-wrap"><table>
-    <tr><th>Professor</th><th class="num">Vezes que atrasou</th><th>Último pedido</th></tr>
-    <% for (const x of porProfessor) { %><tr><td><%= x.nome_completo %></td><td class="num"><b><%= x.n %></b></td><td><%= U.fmtData(String(x.ultimo).slice(0,10)) %></td></tr><% } %>
+    <tr><th>Aula</th><th>Professor(a)</th><th>Aluno</th><th>Prazo era</th><th></th></tr>
+    <% for (const a of aulas) { %>
+      <tr><td><%= U.diaSemana(a.data) %>, <%= U.fmtData(a.data) %><br><small><%= a.hora_inicio %>–<%= a.hora_fim %></small></td><td><%= a.professor_nome %></td>
+        <td><%= a.aluno_nome %><br><small><%= a.disciplina %></small></td><td><%= U.fmtInstante(a.prazo) %></td>
+        <td><% if (a.cobranca_id) { %><span class="tag tag-pago">Realizada: já está no extrato</span>
+          <% } else { %><form method="post" action="/adm/atrasos/<%= a.id %>/realizada"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn btn-peq btn-pri">Marcar como realizada</button></form><% } %></td></tr>
+    <% } %>
   </table></div>
   <% } %>
 </div>
 <div class="cartao">
-  <h2 style="margin-top:0">Pedidos de liberação</h2>
-  <% if (!pedidos.length) { %><p class="vazio">Nenhum pedido.</p><% } else { %>
+  <h2 style="margin-top:0">Atrasos por professor</h2>
+  <% if (!porProfessor.length) { %><p class="vazio">Nenhum relatório entregue com atraso.</p><% } else { %>
   <div class="tabela-wrap"><table>
-    <tr><th>Pedido em</th><th>Professor</th><th>Aula</th><th>Prazo era</th><th>Motivo</th><th>Decisão</th></tr>
-    <% for (const l of pedidos) { %>
-      <tr><td><%= U.fmtData(l.criado_em.slice(0,10)) %> <%= l.criado_em.slice(11,16) %></td><td><%= l.nome_completo %></td>
-        <td><%= U.fmtData(l.data) %> <%= l.hora_inicio %><br><small><%= l.aluno_nome %> – <%= l.disciplina %></small></td><td><%= l.prazo %></td><td><%= l.motivo %></td>
-        <td><% if (l.situacao === 'pendente') { %>
-          <form method="post" action="/adm/atrasos/<%= l.id %>" style="min-width:200px">
-            <input type="hidden" name="_csrf" value="<%= csrf %>">
-            <input name="resposta" placeholder="Resposta ao professor (opcional)">
-            <div class="acoes" style="margin-top:6px"><button class="btn btn-peq btn-pri" name="decisao" value="aprovar">Liberar</button><button class="btn btn-peq btn-perigo" name="decisao" value="negar">Não liberar</button></div>
-          </form>
-        <% } else { %><%= l.situacao === 'aprovada' ? 'Liberado' : 'Não liberado' %><% if (l.resposta) { %><br><small><%= l.resposta %></small><% } %><% } %></td></tr>
-    <% } %>
+    <tr><th>Professor</th><th class="num">Relatórios entregues com atraso</th><th>Último</th></tr>
+    <% for (const x of porProfessor) { %><tr><td><%= x.nome_completo %></td><td class="num"><b><%= x.n %></b></td><td><%= x.ultimo ? U.fmtData(String(x.ultimo).slice(0,10)) : '' %></td></tr><% } %>
   </table></div>
   <% } %>
 </div>

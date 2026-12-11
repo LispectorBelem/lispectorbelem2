@@ -25,12 +25,12 @@
   <div class="cartao"><h2 style="margin-top:0">Alunos vinculados</h2>
     <% if (!vinculos || !vinculos.length) { %><p class="vazio">Nenhum. Vincule pela ficha do aluno.</p><% } else { %>
     <table><tr><th>Aluno</th><th>Disciplina</th><th class="num">Resp./h</th><th class="num">Prof./h</th></tr>
-      <% for (const v of vinculos) { %><tr><td><a href="/adm/alunos/<%= v.aluno_id %>"><%= v.aluno_nome %></a></td><td><%= v.disciplina %></td><td class="num"><%= U.fmtMoeda(v.valor_hora_responsavel) %></td><td class="num"><%= U.fmtMoeda(v.valor_hora_professor) %></td></tr><% } %>
+      <% for (const v of vinculos) { %><tr><td><a href="/adm/alunos/<%= v.aluno_id %>"><%= v.aluno_nome %></a><% if (v.avulsa) { %> <small>(avulsa<%= v.encerrado ? ', concluída' : '' %>)</small><% } %></td><td><%= v.disciplina %></td><td class="num"><%= U.fmtMoeda(v.valor_hora_responsavel) %></td><td class="num"><%= U.fmtMoeda(v.valor_hora_professor) %></td></tr><% } %>
     </table><% } %>
   </div>
   <div class="cartao"><h2 style="margin-top:0">Disponibilidade</h2>
     <% if (!disp || !disp.length) { %><p class="vazio">O professor ainda não informou horários.</p><% } else { %>
-    <table><% for (const d of disp) { %><tr><td><%= U.DIAS[d.dia_semana] %></td><td><%= d.hora_inicio %>–<%= d.hora_fim %></td><td class="num"><%- include('../partials/excluir', { tipo: 'disponibilidade', id: d.id, aviso: 'Remover este horário?', rotulo: 'Remover' }) %></td></tr><% } %></table><% } %>
+    <table><% for (const d of disp) { %><tr><td><%= U.DIAS[d.dia_semana] %></td><td><%= d.hora_inicio %>–<%= d.hora_fim %></td><td><% if (d.tipo === 'indisponivel') { %><b class="txt-indisp">INDISPONÍVEL</b><% if (d.bairro) { %> <small>(<%= d.bairro %>)</small><% } %><% } else { %><span style="color:var(--ok)">Disponível</span><% } %></td><td class="num"><%- include('../partials/excluir', { tipo: 'disponibilidade', id: d.id, aviso: 'Remover este horário?', rotulo: 'Remover' }) %></td></tr><% } %></table><% } %>
   </div>
   <div class="cartao"><%- include('../partials/excluir', { tipo: 'professor', id: p.id, aviso: 'Excluir este professor? Vínculos, aulas e relatórios dele também serão apagados.', rotulo: 'Excluir professor' }) %></div>
 </div>

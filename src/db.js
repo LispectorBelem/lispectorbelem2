@@ -183,6 +183,26 @@ CREATE TABLE IF NOT EXISTS push_inscricoes (
   criado_em TEXT NOT NULL DEFAULT (datetime('now','-3 hours'))
 );
 
+-- Adiantamentos ao professor (descontados no contracheque do mês)
+CREATE TABLE IF NOT EXISTS adiantamentos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  professor_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  data TEXT NOT NULL,
+  valor REAL NOT NULL,
+  descricao TEXT,
+  criado_em TEXT NOT NULL DEFAULT (datetime('now','-3 hours'))
+);
+
+-- Notificações no celular esperando envio (enviadas aos poucos pela rotina automática)
+CREATE TABLE IF NOT EXISTS push_fila (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  user_id INTEGER NOT NULL,
+  titulo TEXT NOT NULL,
+  texto TEXT NOT NULL,
+  url TEXT,
+  criado_em TEXT NOT NULL DEFAULT (datetime('now','-3 hours'))
+);
+
 -- Tentativas de login erradas (proteção contra quem tenta adivinhar senhas)
 CREATE TABLE IF NOT EXISTS login_tentativas (
   chave TEXT PRIMARY KEY,
@@ -227,9 +247,37 @@ const MIGRACOES = [
   'ALTER TABLE relatorios ADD COLUMN reposicao TEXT',
   'ALTER TABLE relatorios ADD COLUMN reposicao_situacao TEXT',
   'ALTER TABLE relatorios ADD COLUMN reposicao_resposta TEXT',
+  // Aula avulsa: vínculo só para uma aula; depois do relatório enviado, some da lista do professor
+  'ALTER TABLE vinculos ADD COLUMN avulsa INTEGER NOT NULL DEFAULT 0',
+  'ALTER TABLE vinculos ADD COLUMN encerrado INTEGER NOT NULL DEFAULT 0',
+  // Professor responde a aula nova: Ciente ou Recusar
+  'ALTER TABLE aulas ADD COLUMN ciente_em TEXT',
+  'ALTER TABLE aulas ADD COLUMN recusada_em TEXT',
+  'ALTER TABLE aulas ADD COLUMN recusa_motivo TEXT',
+  'ALTER TABLE fixas ADD COLUMN ciente_em TEXT',
+  'ALTER TABLE fixas ADD COLUMN recusada_em TEXT',
+  'ALTER TABLE fixas ADD COLUMN recusa_motivo TEXT',
+  'ALTER TABLE avisos ADD COLUMN aulas TEXT',
+  'ALTER TABLE avisos ADD COLUMN fixa_id INTEGER',
+  // Data/horário original quando a coordenação remarca (vai sozinho para o relatório)
+  'ALTER TABLE aulas ADD COLUMN orig_data TEXT',
+  'ALTER TABLE aulas ADD COLUMN orig_ini TEXT',
+  'ALTER TABLE aulas ADD COLUMN orig_fim TEXT',
+  'ALTER TABLE relatorios ADD COLUMN remarcacao TEXT',
+  // Horário indisponível (com bairro onde o professor está)
+  "ALTER TABLE disponibilidades ADD COLUMN tipo TEXT NOT NULL DEFAULT 'disponivel'",
+  'ALTER TABLE disponibilidades ADD COLUMN bairro TEXT',
+  // Relatório entregue com atraso: valor do professor fica retido até o dia 10 do mês seguinte
+  'ALTER TABLE relatorios ADD COLUMN retido INTEGER NOT NULL DEFAULT 0',
+  'ALTER TABLE relatorios ADD COLUMN liberado_em TEXT',
+  // Cobrança lançada pela coordenação (aula marcada como realizada sem relatório no prazo)
+  'ALTER TABLE relatorios ADD COLUMN cobra_aula_id INTEGER',
+  // A coordenação pode tirar (ou colocar de volta) uma aula do contracheque e/ou do extrato dos pais
+  'ALTER TABLE relatorios ADD COLUMN fora_contracheque INTEGER NOT NULL DEFAULT 0',
+  'ALTER TABLE relatorios ADD COLUMN fora_extrato INTEGER NOT NULL DEFAULT 0',
 ];
 // Mude este texto sempre que mudar SCHEMA, MIGRACOES ou as configurações padrão
-const VERSAO_BANCO = '2026-12-03b';
+const VERSAO_BANCO = '2026-12-11a';
 async function migrar() {
   const linha = await db.get("SELECT valor FROM config WHERE chave = 'schema_versao'");
   const feitas = Number(linha && linha.valor) || 0;

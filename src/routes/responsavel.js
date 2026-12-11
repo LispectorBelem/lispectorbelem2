@@ -64,7 +64,7 @@ r.get('/pagamentos', async (req, res) => {
   const lista = (await db.all(`SELECT r.id, r.data, r.hora_inicio, r.hora_fim, r.aluno_nome, r.disciplina, r.ch_minutos, r.valor_hora_responsavel,
       r.valor_responsavel, r.pago_responsavel, r.tipo, r.forma_pagamento
     FROM relatorios r JOIN vinculos v ON v.id = r.vinculo_id JOIN alunos a ON a.id = v.aluno_id
-    WHERE a.responsavel_id = ? AND r.situacao = 'enviado' ORDER BY r.pago_responsavel, r.data DESC`, req.user.id));
+    WHERE a.responsavel_id = ? AND r.situacao = 'enviado' AND r.fora_extrato = 0 ORDER BY r.pago_responsavel, r.data DESC`, req.user.id));
   const devendo = lista.filter(x => !x.pago_responsavel).reduce((s, x) => s + x.valor_responsavel, 0);
   const pago = lista.filter(x => x.pago_responsavel).reduce((s, x) => s + x.valor_responsavel, 0);
   const alunos = (await db.all('SELECT nome FROM alunos WHERE responsavel_id = ? ORDER BY nome', req.user.id)).map(a => a.nome);
@@ -80,12 +80,10 @@ r.get('/pagamentos', async (req, res) => {
 
 // ---------- Agenda ----------
 r.get('/agenda', async (req, res) => {
-  const per = S.periodo(req.query);
+  const per = S.periodo({ ...req.query, modo: req.query.modo === 'mes' ? 'mes' : 'semana' });
   const aulas = (await S.listarAulas({ responsavelId: req.user.id, inicio: per.inicio, fim: per.fim }))
     .map(a => ({ ...a, podeCancelar: U.podeCancelar(a), foraDoPrazo: U.podeCancelarForaDoPrazo(a), prazo: U.textoPrazo(a) }));
-  const sem = U.semanaDe(per.ref);
-  const aulasSemana = per.modo === 'semana' ? aulas : await S.listarAulas({ responsavelId: req.user.id, inicio: sem.inicio, fim: sem.fim });
-  res.render('responsavel/agenda', { per, aulas, sem, aulasSemana });
+  res.render('responsavel/agenda', { per, aulas });
 });
 async function minhaAula(req) {
   const aula = await S.obterAula(req.params.id);

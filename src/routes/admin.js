@@ -19,13 +19,12 @@ const txt = v => String(v == null ? '' : v).trim();
 // Além disso, aparece para a coordenação um botão verde que abre o WhatsApp com a mensagem pronta.
 const { avisarProfessor, origemDe } = require('../avisar');
 const descAula = a => `${a.aluno_nome} (${a.disciplina}), ${U.diaSemana(a.data).toLowerCase()} ${U.fmtData(a.data)}, das ${U.fmtHora(a.hora_inicio)} às ${U.fmtHora(a.hora_fim)}`;
-async function whatsProfessor(req, professorId, resumo) {
+async function whatsProfessor(req, professorId, titulo, texto, extra = {}) {
   const p = await db.get('SELECT u.telefone, p.nome_completo FROM users u JOIN professores p ON p.user_id = u.id WHERE u.id = ?', professorId);
   if (!p) return;
-  const i = resumo.indexOf(':');
-  const titulo = resumo.slice(0, i).charAt(0) + resumo.slice(1, i).toLowerCase();
-  await avisarProfessor(professorId, titulo, resumo.slice(i + 1).trim(), origemDe(req));
+  await avisarProfessor(professorId, titulo, texto, origemDe(req), extra);
   const tel = String(p.telefone || '').replace(/\D/g, '');
+  const resumo = `${titulo.toUpperCase()}: ${texto}`;
   const msg = `Olá, ${p.nome_completo.split(' ')[0]}! Aviso da coordenação da Lispector Belém:\n${resumo}\nConfira sua agenda no site.`;
   const item = { nome: p.nome_completo, resumo, profId: professorId, link: tel.length >= 10 ? `https://wa.me/${tel.length <= 11 ? '55' + tel : tel}?text=${encodeURIComponent(msg)}` : null };
   req.session.whats = [...(req.session.whats || []), item].slice(-4);
@@ -52,9 +51,9 @@ r.get('/', async (req, res) => {
       responsaveis: await c("SELECT COUNT(*) n FROM users WHERE role = 'responsavel'"),
       alunos: await c('SELECT COUNT(*) n FROM alunos'),
       naoConfirmadas: await c(`SELECT COUNT(*) n FROM aulas WHERE status = 'nao_confirmada' AND data >= '${U.hoje()}'`),
-      aReceber: await c("SELECT COALESCE(SUM(valor_responsavel),0) n FROM relatorios WHERE pago_responsavel = 0 AND situacao = 'enviado'"),
-      aRepassar: await c("SELECT COALESCE(SUM(valor_professor),0) n FROM relatorios WHERE pago_professor = 0 AND situacao = 'enviado'"),
-      atrasos: await c("SELECT COUNT(*) n FROM liberacoes WHERE situacao = 'pendente'"),
+      aReceber: await c("SELECT COALESCE(SUM(valor_responsavel),0) n FROM relatorios WHERE pago_responsavel = 0 AND situacao = 'enviado' AND fora_extrato = 0"),
+      aRepassar: await c("SELECT COALESCE(SUM(valor_professor),0) n FROM relatorios WHERE pago_professor = 0 AND situacao = 'enviado' AND fora_contracheque = 0"),
+      atrasos: (await S.aulasAtrasadas()).filter(a => !a.cobranca_id).length,
       reposicoes: await c("SELECT COUNT(*) n FROM relatorios WHERE situacao = 'aguardando'"),
       cancelamentos: await c("SELECT COUNT(*) n FROM aulas WHERE status = 'cancelada' AND cobranca = 'pendente'"),
       atestados: await c("SELECT COUNT(*) n FROM atestados WHERE date(criado_em) >= date('now','-3 hours','-7 day')"),
@@ -243,8 +242,8 @@ r.post('/excluir/:tipo/:id', async (req, res) => {
     req.flash('ok', 'Vínculo removido.');
     return res.redirect(v ? '/adm/alunos/' + v.aluno_id : '/adm/alunos');
   } else if (tipo === 'aula') {
+    // Excluir da agenda NÃO avisa o professor (pedido da coordenação)
     const a = await S.obterAula(id);
-    if (a && a.status !== 'cancelada' && a.status !== 'realizada' && a.data >= U.hoje()) await whatsProfessor(req, a.professor_id, `AULA CANCELADA: ${descAula(a)}.`);
     if (a && a.fixa_id) {
       // Aula fixa: fica como cancelada (se fosse apagada, voltaria na próxima renovação)
       await db.run("UPDATE aulas SET status = 'cancelada', cancelado_por = ?, cancelado_em = datetime('now','-3 hours') WHERE id = ?", req.user.id, id);
@@ -255,16 +254,28 @@ r.post('/excluir/:tipo/:id', async (req, res) => {
     }
     return res.redirect(voltar(req.body.voltar, '/adm/agenda'));
   } else if (tipo === 'relatorio') {
+    // Excluir aula dada: some o relatório, o valor do contracheque e do extrato, e a aula da agenda
+    // (assim ela não volta para o professor como pendente). Sem aviso ao professor.
     const rel = await db.get('SELECT * FROM relatorios WHERE id = ?', id);
-    (await db.run('DELETE FROM relatorios WHERE id = ?', id));
-    await db.run('UPDATE aulas SET rel_semanal_id = NULL WHERE rel_semanal_id = ?', id);
-    if (rel && rel.tipo === 'falta' && rel.aula_id) await db.run("UPDATE aulas SET cobranca = 'pendente' WHERE id = ?", rel.aula_id);
-    req.flash('ok', 'Relatório excluído.');
-    return res.redirect('/adm/relatorios');
+    if (rel && rel.tipo === 'aula') {
+      await db.batch([
+        ['DELETE FROM aulas WHERE rel_semanal_id = ? OR (id = ? AND ? IS NOT NULL)', id, rel.aula_id, rel.aula_id],
+        ['DELETE FROM relatorios WHERE id = ?', id],
+      ]);
+    } else {
+      (await db.run('DELETE FROM relatorios WHERE id = ?', id));
+      if (rel && rel.tipo === 'falta' && rel.aula_id) await db.run("UPDATE aulas SET cobranca = 'pendente' WHERE id = ?", rel.aula_id);
+    }
+    req.flash('ok', 'Aula dada excluída (sem aviso ao professor).');
+    return res.redirect(voltar(req.body.voltar, '/adm/relatorios'));
   } else if (tipo === 'lancamento') {
     (await db.run('DELETE FROM lancamentos WHERE id = ?', id));
     req.flash('ok', 'Lançamento excluído.');
     return res.redirect(voltar(req.body.voltar, '/adm/financeiro'));
+  } else if (tipo === 'adiantamento') {
+    (await db.run('DELETE FROM adiantamentos WHERE id = ?', id));
+    req.flash('ok', 'Adiantamento excluído.');
+    return res.redirect(voltar(req.body.voltar, '/adm/professores'));
   } else if (tipo === 'atestado') {
     (await db.run('DELETE FROM atestados WHERE id = ?', id));
     req.flash('ok', 'Atestado excluído.');
@@ -284,79 +295,133 @@ r.get('/agenda', async (req, res) => {
   const professorId = Number(req.query.professor) || null;
   const aulas = await S.listarAulas({ inicio: per.inicio, fim: per.fim, professorId });
   const professores = (await db.all('SELECT user_id AS id, nome_completo FROM professores ORDER BY nome_completo'));
-  const vinculos = (await db.all(`SELECT v.id, v.disciplina, a.nome AS aluno_nome, p.nome_completo AS professor_nome FROM vinculos v
-    JOIN alunos a ON a.id = v.aluno_id JOIN professores p ON p.user_id = v.professor_id ORDER BY p.nome_completo, a.nome`));
+  // Aulas avulsas já concluídas não aparecem mais para escolher
+  const vinculos = (await db.all(`SELECT v.id, v.disciplina, v.avulsa, a.nome AS aluno_nome, p.nome_completo AS professor_nome FROM vinculos v
+    JOIN alunos a ON a.id = v.aluno_id JOIN professores p ON p.user_id = v.professor_id WHERE v.encerrado = 0 ORDER BY p.nome_completo, a.nome`));
+  const alunos = await db.all('SELECT id, nome FROM alunos ORDER BY nome');
   const fixas = await S.listarFixas({ professorId });
   const grade = per.modo === 'dia' ? await S.gradeDoDia(per.inicio, aulas, professorId) : null;
-  res.render('admin/agenda', { per, aulas, professores, professorId, vinculos, query: req.query, fixas, grade });
+  res.render('admin/agenda', { per, aulas, professores, professorId, vinculos, alunos, query: req.query, fixas, grade });
 });
+// Aula avulsa: cria (ou reaproveita) um vínculo só para esta aula
+async function vinculoAvulso(b) {
+  const prof = await db.get('SELECT user_id FROM professores WHERE user_id = ?', b.av_professor_id);
+  const aluno = await db.get('SELECT id FROM alunos WHERE id = ?', b.av_aluno_id);
+  const disc = txt(b.av_disciplina);
+  if (!prof || !aluno || !disc) return { erro: 'Na aula avulsa, escolha o aluno, o professor e a disciplina.' };
+  const existe = await db.get('SELECT * FROM vinculos WHERE professor_id = ? AND aluno_id = ? AND disciplina = ?', prof.user_id, aluno.id, disc);
+  if (existe && !existe.avulsa) return { v: existe, aviso: 'Esse professor já é vinculado a esse aluno nessa disciplina: a aula foi marcada no vínculo normal.' };
+  if (existe) {
+    await db.run('UPDATE vinculos SET encerrado = 0, valor_hora_responsavel = ?, valor_hora_professor = ? WHERE id = ?', num(b.av_valor_responsavel), num(b.av_valor_professor), existe.id);
+    return { v: { ...existe, encerrado: 0, valor_hora_responsavel: num(b.av_valor_responsavel), valor_hora_professor: num(b.av_valor_professor) }, novo: false };
+  }
+  const id = (await db.run('INSERT INTO vinculos (professor_id, aluno_id, disciplina, valor_hora_responsavel, valor_hora_professor, avulsa) VALUES (?, ?, ?, ?, ?, 1)',
+    prof.user_id, aluno.id, disc, num(b.av_valor_responsavel), num(b.av_valor_professor))).lastInsertRowid;
+  return { v: await db.get('SELECT * FROM vinculos WHERE id = ?', id), novo: true };
+}
 r.post('/aulas', async (req, res) => {
   const b = req.body;
-  const v = (await db.get('SELECT * FROM vinculos WHERE id = ?', b.vinculo_id));
-  const ok = v && /^\d{4}-\d{2}-\d{2}$/.test(b.data || '') && /^\d{2}:\d{2}$/.test(b.hora_inicio || '') && /^\d{2}:\d{2}$/.test(b.hora_fim || '') && b.hora_fim > b.hora_inicio;
-  if (!ok) { req.flash('erro', 'Preencha aluno/professor, data e horários (fim depois do início).'); return res.redirect('/adm/agenda?ref=' + (b.data || '')); }
+  const volta = '/adm/agenda?ref=' + (/^\d{4}-\d{2}-\d{2}$/.test(b.data || '') ? b.data : '');
+  const horaOk = /^\d{4}-\d{2}-\d{2}$/.test(b.data || '') && /^\d{2}:\d{2}$/.test(b.hora_inicio || '') && /^\d{2}:\d{2}$/.test(b.hora_fim || '') && b.hora_fim > b.hora_inicio;
+  if (!horaOk) { req.flash('erro', 'Preencha a data e os horários (fim depois do início).'); return res.redirect(volta); }
+  const avulsa = b.vinculo_id === 'avulsa';
+  let v = null;
+  if (!avulsa) v = await db.get('SELECT * FROM vinculos WHERE id = ? AND encerrado = 0', b.vinculo_id);
+  else if (b.fixa === '1' || (parseInt(b.repetir, 10) || 1) > 1) { req.flash('erro', 'Aula avulsa é uma aula só: não pode ser fixa nem repetir.'); return res.redirect(volta); }
+  if (!avulsa && !v) { req.flash('erro', 'Escolha o aluno/professor ou "Aula avulsa".'); return res.redirect(volta); }
   const status = b.status === 'confirmada' ? 'confirmada' : 'nao_confirmada';
-  if (b.fixa === '1') {
+  const fixa = b.fixa === '1';
+  const semanas = fixa ? 8 : Math.min(Math.max(parseInt(b.repetir, 10) || 1, 1), 52);
+  const datas = Array.from({ length: semanas }, (_, i) => U.addDays(b.data, 7 * i));
+  // Confere choque de horário e disponibilidade ANTES de criar qualquer coisa
+  const profId = avulsa ? Number(b.av_professor_id) : v.professor_id;
+  const alunoId = avulsa ? Number(b.av_aluno_id) : v.aluno_id;
+  if (avulsa && (!profId || !alunoId)) { req.flash('erro', 'Na aula avulsa, escolha o aluno, o professor e a disciplina.'); return res.redirect(volta); }
+  const problema = await S.checarHorario({ professorId: profId, alunoId, datas, ini: b.hora_inicio, fim: b.hora_fim });
+  if (problema) { req.flash('erro', problema + ' Nada foi agendado.'); return res.redirect(volta); }
+  let avisoExtra = '';
+  if (avulsa) {
+    const r2 = await vinculoAvulso(b);
+    if (r2.erro) { req.flash('erro', r2.erro); return res.redirect(volta); }
+    v = r2.v; if (r2.aviso) avisoExtra = ' ' + r2.aviso;
+  }
+  const al = await db.get('SELECT nome FROM alunos WHERE id = ?', v.aluno_id);
+  if (fixa) {
     const dow = U.parseDate(b.data).getUTCDay();
     if (await db.get('SELECT 1 AS x FROM fixas WHERE vinculo_id = ? AND dia_semana = ? AND hora_inicio = ? AND ativa = 1', v.id, dow, b.hora_inicio)) {
       req.flash('erro', 'Já existe uma aula fixa ativa igual a esta (mesmo aluno, professor, dia e horário).');
-      return res.redirect('/adm/agenda?ref=' + b.data);
+      return res.redirect(volta);
     }
-    await db.run('INSERT INTO fixas (vinculo_id, dia_semana, hora_inicio, hora_fim, inicio, confirmada, observacao) VALUES (?, ?, ?, ?, ?, ?, ?)',
-      v.id, U.parseDate(b.data).getUTCDay(), b.hora_inicio, b.hora_fim, b.data, status === 'confirmada' ? 1 : 0, txt(b.observacao) || null);
+    const fid = (await db.run('INSERT INTO fixas (vinculo_id, dia_semana, hora_inicio, hora_fim, inicio, confirmada, observacao) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      v.id, dow, b.hora_inicio, b.hora_fim, b.data, status === 'confirmada' ? 1 : 0, txt(b.observacao) || null)).lastInsertRowid;
     await S.gerarAulasFixas(true);
-    const al = await db.get('SELECT nome FROM alunos WHERE id = ?', v.aluno_id);
-    await whatsProfessor(req, v.professor_id, `NOVA AULA FIXA: ${al.nome} (${v.disciplina}), toda ${U.diaSemana(b.data).toLowerCase()}, das ${U.fmtHora(b.hora_inicio)} às ${U.fmtHora(b.hora_fim)}, a partir de ${U.fmtData(b.data)}.`);
+    await whatsProfessor(req, v.professor_id, 'Nova aula fixa',
+      `${al.nome} (${v.disciplina}), toda ${U.diaSemana(b.data).toLowerCase()}, das ${U.fmtHora(b.hora_inicio)} às ${U.fmtHora(b.hora_fim)}, a partir de ${U.fmtData(b.data)}.`, { fixaId: fid });
     req.flash('ok', `Aula fixa criada: toda ${U.diaSemana(b.data).toLowerCase()}, das ${b.hora_inicio} às ${b.hora_fim}. Ela se renova sozinha até você suspender.`);
-    return res.redirect('/adm/agenda?ref=' + b.data);
+    return res.redirect(volta);
   }
-  const semanas = Math.min(Math.max(parseInt(b.repetir, 10) || 1, 1), 52);
-  const itens = [];
-  for (let i = 0; i < semanas; i++) {
-    itens.push(['INSERT INTO aulas (vinculo_id, data, hora_inicio, hora_fim, status, observacao) VALUES (?, ?, ?, ?, ?, ?)',
-      v.id, U.addDays(b.data, 7 * i), b.hora_inicio, b.hora_fim, status, txt(b.observacao) || null]);
+  const ids = [];
+  for (const d of datas) {
+    ids.push((await db.run('INSERT INTO aulas (vinculo_id, data, hora_inicio, hora_fim, status, observacao) VALUES (?, ?, ?, ?, ?, ?)',
+      v.id, d, b.hora_inicio, b.hora_fim, status, txt(b.observacao) || (v.avulsa ? 'Aula avulsa' : null))).lastInsertRowid);
   }
-  await db.batch(itens);
-  const alN = await db.get('SELECT nome FROM alunos WHERE id = ?', v.aluno_id);
-  const nova = { aluno_nome: alN.nome, disciplina: v.disciplina, data: b.data, hora_inicio: b.hora_inicio, hora_fim: b.hora_fim };
-  await whatsProfessor(req, v.professor_id, semanas > 1 ? `NOVAS AULAS: ${descAula(nova)}, repetindo por ${semanas} semanas.` : `NOVA AULA: ${descAula(nova)}.`);
-  req.flash('ok', semanas > 1 ? `${semanas} aulas agendadas (toda ${U.diaSemana(b.data).toLowerCase()}).` : 'Aula agendada.');
-  res.redirect('/adm/agenda?ref=' + b.data);
+  const nova = { aluno_nome: al.nome, disciplina: v.disciplina, data: b.data, hora_inicio: b.hora_inicio, hora_fim: b.hora_fim };
+  await whatsProfessor(req, v.professor_id, v.avulsa ? 'Nova aula avulsa' : semanas > 1 ? 'Novas aulas marcadas' : 'Nova aula marcada',
+    semanas > 1 ? `${descAula(nova)}, repetindo por ${semanas} semanas.` : `${descAula(nova)}.`, { aulas: ids });
+  req.flash('ok', (semanas > 1 ? `${semanas} aulas agendadas (toda ${U.diaSemana(b.data).toLowerCase()}).` : v.avulsa ? 'Aula avulsa agendada.' : 'Aula agendada.') + avisoExtra);
+  res.redirect(volta);
 });
+const NAO_CONFIRMADA = 'Aula não confirmada, aguarde mais informações (entre em contato com a coordenação).';
 r.post('/aulas/:id/status', async (req, res) => {
   const st = req.body.status;
+  const antes = await S.obterAula(req.params.id);
+  if (!antes) return res.redirect('/adm/agenda');
   if (st === 'cancelada_fora') {
     // Responsável avisou fora do prazo: fica pendente até a coordenação decidir (atestado ou cobrança)
-    await db.run(`UPDATE aulas SET status = 'cancelada', fora_prazo = 1, cobranca = 'pendente', cancelado_por = ?, cancelado_em = datetime('now','-3 hours') WHERE id = ?`, req.user.id, req.params.id);
-    const ac = await S.obterAula(req.params.id);
-    if (ac) await whatsProfessor(req, ac.professor_id, `AULA CANCELADA: ${descAula(ac)}.`);
+    await db.run(`UPDATE aulas SET status = 'cancelada', fora_prazo = 1, cobranca = 'pendente', cancelado_por = ?, cancelado_em = datetime('now','-3 hours') WHERE id = ?`, req.user.id, antes.id);
+    await whatsProfessor(req, antes.professor_id, 'Aula cancelada (fora do prazo)', `${descAula(antes)}.`);
     req.flash('ok', 'Aula cancelada fora do prazo. Decida a cobrança em Cancelamentos.');
     return res.redirect(voltar(req.body.voltar, '/adm/agenda'));
   }
   if (!U.STATUS[st]) return res.redirect('/adm/agenda');
-  (await db.run(`UPDATE aulas SET status = ?, fora_prazo = 0, cobranca = NULL, cancelado_por = CASE WHEN ? = 'cancelada' THEN ? ELSE NULL END,
-    cancelado_em = CASE WHEN ? = 'cancelada' THEN datetime('now','-3 hours') ELSE NULL END WHERE id = ?`, st, st, req.user.id, st, req.params.id));
-  if (st === 'cancelada' || st === 'confirmada') {
-    const as = await S.obterAula(req.params.id);
-    if (as) await whatsProfessor(req, as.professor_id, `${st === 'cancelada' ? 'AULA CANCELADA' : 'AULA CONFIRMADA'}: ${descAula(as)}.`);
+  if (antes.status === 'cancelada' && st !== 'cancelada') {
+    const problema = await S.checarHorario({ professorId: antes.professor_id, alunoId: antes.aluno_id, datas: [antes.data], ini: antes.hora_inicio, fim: antes.hora_fim, ignorarAulaId: antes.id, disponibilidade: false });
+    if (problema) { req.flash('erro', problema); return res.redirect(voltar(req.body.voltar, '/adm/agenda')); }
   }
+  (await db.run(`UPDATE aulas SET status = ?, fora_prazo = 0, cobranca = NULL, cancelado_por = CASE WHEN ? = 'cancelada' THEN ? ELSE NULL END,
+    cancelado_em = CASE WHEN ? = 'cancelada' THEN datetime('now','-3 hours') ELSE NULL END WHERE id = ?`, st, st, req.user.id, st, antes.id));
+  // Avisa o professor só quando cancela ou desconfirma (confirmar não gera aviso)
+  if (st === 'cancelada') await whatsProfessor(req, antes.professor_id, 'Aula cancelada', `${descAula(antes)}.`);
+  if (st === 'nao_confirmada' && antes.status === 'confirmada') await whatsProfessor(req, antes.professor_id, 'Aula não confirmada', `${descAula(antes)}. ${NAO_CONFIRMADA}`);
   req.flash('ok', 'Aula atualizada: ' + U.STATUS[st] + '.');
   res.redirect(voltar(req.body.voltar, '/adm/agenda'));
 });
 r.post('/aulas/:id', async (req, res) => {
   const b = req.body;
-  if (!(b.hora_fim > b.hora_inicio)) { req.flash('erro', 'O fim precisa ser depois do início.'); return res.redirect(voltar(b.voltar, '/adm/agenda')); }
+  const volta = voltar(b.voltar, '/adm/agenda');
+  if (!(b.hora_fim > b.hora_inicio)) { req.flash('erro', 'O fim precisa ser depois do início.'); return res.redirect(volta); }
   const antes = await S.obterAula(req.params.id);
-  if (!antes || !/^\d{4}-\d{2}-\d{2}$/.test(b.data || '')) return res.redirect(voltar(b.voltar, '/adm/agenda'));
-  (await db.run('UPDATE aulas SET data = ?, hora_inicio = ?, hora_fim = ?, observacao = ? WHERE id = ?', b.data, b.hora_inicio, b.hora_fim, txt(b.observacao) || null, req.params.id));
-  if (antes.data !== b.data || antes.hora_inicio !== b.hora_inicio || antes.hora_fim !== b.hora_fim) {
-    await whatsProfessor(req, antes.professor_id, `AULA REMARCADA: ${antes.aluno_nome} (${antes.disciplina}). Era ${U.diaSemana(antes.data).toLowerCase()} ${U.fmtData(antes.data)}, das ${U.fmtHora(antes.hora_inicio)} às ${U.fmtHora(antes.hora_fim)}. Agora é ${U.diaSemana(b.data).toLowerCase()} ${U.fmtData(b.data)}, das ${U.fmtHora(b.hora_inicio)} às ${U.fmtHora(b.hora_fim)}.`);
+  if (!antes || !/^\d{4}-\d{2}-\d{2}$/.test(b.data || '')) return res.redirect(volta);
+  const mudou = antes.data !== b.data || antes.hora_inicio !== b.hora_inicio || antes.hora_fim !== b.hora_fim;
+  if (mudou && antes.status !== 'cancelada') {
+    const problema = await S.checarHorario({ professorId: antes.professor_id, alunoId: antes.aluno_id, datas: [b.data], ini: b.hora_inicio, fim: b.hora_fim, ignorarAulaId: antes.id });
+    if (problema) { req.flash('erro', problema + ' A aula não foi remarcada.'); return res.redirect(volta); }
+  }
+  // Guarda a data/horário original (vai sozinho para o relatório, sem o professor poder mudar)
+  (await db.run(`UPDATE aulas SET data = ?, hora_inicio = ?, hora_fim = ?, observacao = ?,
+    orig_data = CASE WHEN ? AND orig_data IS NULL THEN data ELSE orig_data END,
+    orig_ini = CASE WHEN ? AND orig_ini IS NULL THEN hora_inicio ELSE orig_ini END,
+    orig_fim = CASE WHEN ? AND orig_fim IS NULL THEN hora_fim ELSE orig_fim END WHERE id = ?`,
+    b.data, b.hora_inicio, b.hora_fim, txt(b.observacao) || null, mudou ? 1 : 0, mudou ? 1 : 0, mudou ? 1 : 0, antes.id));
+  if (mudou) {
+    await whatsProfessor(req, antes.professor_id, 'Aula remarcada', `${antes.aluno_nome} (${antes.disciplina}). Era ${U.diaSemana(antes.data).toLowerCase()} ${U.fmtData(antes.data)}, das ${U.fmtHora(antes.hora_inicio)} às ${U.fmtHora(antes.hora_fim)}. Agora é ${U.diaSemana(b.data).toLowerCase()} ${U.fmtData(b.data)}, das ${U.fmtHora(b.hora_inicio)} às ${U.fmtHora(b.hora_fim)}.`);
   }
   req.flash('ok', 'Aula remarcada.');
-  res.redirect(voltar(b.voltar, '/adm/agenda'));
+  res.redirect(volta);
 });
 
 // ---------- Aulas fixas ----------
+const FIXA_SUSPENSA = ['Atenção professor(a): aula fixa suspensa', 'Para dúvidas, entre em contato com a coordenação.'];
 r.post('/fixas/:id/:acao', async (req, res) => {
   const id = Number(req.params.id);
   const volta = voltar(req.body.voltar, '/adm/agenda');
@@ -368,29 +433,38 @@ r.post('/fixas/:id/:acao', async (req, res) => {
   };
   const a = acoes[req.params.acao];
   const f = a && (await S.listarFixas({})).find(x => x.id === id);
+  if (f && req.params.acao === 'reativar') {
+    const hoje = U.hoje();
+    const prox = U.addDays(hoje, (f.dia_semana - U.parseDate(hoje).getUTCDay() + 7) % 7);
+    const problema = await S.checarHorario({ professorId: f.professor_id, alunoId: f.aluno_id, datas: Array.from({ length: 8 }, (_, i) => U.addDays(prox, 7 * i)), ini: f.hora_inicio, fim: f.hora_fim });
+    if (problema) { req.flash('erro', problema + ' A aula fixa não foi reativada.'); return res.redirect(volta); }
+  }
   if (a) { await a[0](); req.flash('ok', a[1]); }
   if (f) {
-    const quando = `${f.aluno_nome} (${f.disciplina}), toda ${U.DIAS[f.dia_semana].toLowerCase()}, das ${U.fmtHora(f.hora_inicio)} às ${U.fmtHora(f.hora_fim)}`;
-    const tit = { confirmar: 'AULA FIXA CONFIRMADA', suspender: 'AULA FIXA SUSPENSA (as próximas aulas foram canceladas)', reativar: 'AULA FIXA VOLTOU PARA A AGENDA', encerrar: 'AULA FIXA ENCERRADA' }[req.params.acao];
-    const pid = await db.get('SELECT professor_id FROM vinculos WHERE id = ?', f.vinculo_id);
-    if (pid) await whatsProfessor(req, pid.professor_id, `${tit}: ${quando}.`);
+    const quando = `${f.aluno_nome} (${f.disciplina}), toda ${U.DIAS[f.dia_semana].toLowerCase()}, das ${U.fmtHora(f.hora_inicio)} às ${U.fmtHora(f.hora_fim)}.`;
+    if (req.params.acao === 'suspender' || req.params.acao === 'encerrar') await whatsProfessor(req, f.professor_id, FIXA_SUSPENSA[0], `${FIXA_SUSPENSA[1]} Aula: ${quando}`);
+    if (req.params.acao === 'reativar') {
+      await db.run('UPDATE fixas SET ciente_em = NULL, recusada_em = NULL, recusa_motivo = NULL WHERE id = ?', id);
+      await whatsProfessor(req, f.professor_id, 'Aula fixa de volta na agenda', quando, { fixaId: id });
+    }
   }
   res.redirect(volta);
 });
 r.post('/alunos/:id/fixas/:acao', async (req, res) => {
   const todas = await S.listarFixas({ alunoId: Number(req.params.id) });
   const ids = todas.map(f => f.id);
-  const tit = { confirmar: 'AULAS FIXAS CONFIRMADAS', suspender: 'AULAS FIXAS SUSPENSAS (as próximas aulas foram canceladas)', reativar: 'AULAS FIXAS VOLTARAM PARA A AGENDA' }[req.params.acao];
-  if (tit && todas.length) {
-    const vs = await db.all(`SELECT id, professor_id FROM vinculos WHERE id IN (${todas.map(() => '?').join(',')})`, ...todas.map(f => f.vinculo_id));
-    for (const pid of [...new Set(vs.map(v => v.professor_id))]) {
-      const minhas = todas.filter(f => vs.find(v => v.id === f.vinculo_id && v.professor_id === pid));
-      await whatsProfessor(req, pid, `${tit}: ${minhas[0].aluno_nome} – ${minhas.map(f => `${U.DIAS[f.dia_semana].toLowerCase()} ${U.fmtHora(f.hora_inicio)} às ${U.fmtHora(f.hora_fim)}`).join('; ')}.`);
+  const acao = req.params.acao;
+  if (acao === 'suspender') { await S.suspenderFixas(ids, req.user.id); req.flash('ok', 'Todas as aulas fixas do aluno foram suspensas.'); }
+  if (acao === 'reativar') { await S.reativarFixas(ids); req.flash('ok', 'Todas as aulas fixas do aluno foram reativadas.'); }
+  if (acao === 'confirmar') { await S.confirmarFixas(ids); req.flash('ok', 'Todas as aulas fixas do aluno foram confirmadas.'); }
+  if ((acao === 'suspender' || acao === 'reativar') && todas.length) {
+    for (const pid of [...new Set(todas.map(f => f.professor_id))]) {
+      const minhas = todas.filter(f => f.professor_id === pid);
+      const lista = `${minhas[0].aluno_nome}: ${minhas.map(f => `${U.DIAS[f.dia_semana].toLowerCase()} ${U.fmtHora(f.hora_inicio)} às ${U.fmtHora(f.hora_fim)}`).join('; ')}.`;
+      if (acao === 'suspender') await whatsProfessor(req, pid, FIXA_SUSPENSA[0], `${FIXA_SUSPENSA[1]} Aula: ${lista}`);
+      else await whatsProfessor(req, pid, 'Aulas fixas de volta na agenda', lista);
     }
   }
-  if (req.params.acao === 'suspender') { await S.suspenderFixas(ids, req.user.id); req.flash('ok', 'Todas as aulas fixas do aluno foram suspensas.'); }
-  if (req.params.acao === 'reativar') { await S.reativarFixas(ids); req.flash('ok', 'Todas as aulas fixas do aluno foram reativadas.'); }
-  if (req.params.acao === 'confirmar') { await S.confirmarFixas(ids); req.flash('ok', 'Todas as aulas fixas do aluno foram confirmadas.'); }
   res.redirect('/adm/alunos/' + Number(req.params.id));
 });
 
@@ -476,12 +550,19 @@ async function salvarSemanalAdm(req, res, rel) {
   res.redirect(rel.situacao === 'aguardando' ? '/adm/reposicoes' : '/adm/relatorios');
 }
 
-// ---------- Reposições informadas no relatório semanal (a coordenação aprova ou devolve) ----------
+// ---------- Adicional de tempo (reposição) informado no relatório: a coordenação aprova a CH ou devolve ----------
 r.get('/reposicoes', async (req, res) => {
   const lista = await db.all(`SELECT r.*, v.professor_id FROM relatorios r JOIN vinculos v ON v.id = r.vinculo_id
-    WHERE r.semanal = 1 AND r.reposicao_situacao IS NOT NULL ORDER BY r.situacao = 'aguardando' DESC, r.enviado_em DESC LIMIT 200`);
-  const pendentes = lista.filter(x => x.situacao === 'aguardando');
-  for (const x of pendentes) x.agenda = await S.aulasDoRelatorioSemanal(x.id);
+    WHERE r.reposicao_situacao IS NOT NULL ORDER BY r.situacao = 'aguardando' DESC, r.enviado_em DESC LIMIT 200`);
+  const pendentes = lista.filter(x => x.situacao === 'aguardando').slice(0, 20);
+  for (const x of pendentes) {
+    if (x.semanal) x.agenda = await S.aulasDoRelatorioSemanal(x.id);
+    else {
+      const a = x.aula_id ? await S.obterAula(x.aula_id) : null;
+      x.agenda = a ? [a] : [];
+      x.aulas_json = JSON.stringify([{ data: x.data, ini: x.hora_inicio, fim: x.hora_fim }]);
+    }
+  }
   res.render('admin/reposicoes', { pendentes, historico: lista.filter(x => x.situacao !== 'aguardando') });
 });
 r.post('/reposicoes/:id', async (req, res) => {
@@ -491,22 +572,28 @@ r.post('/reposicoes/:id', async (req, res) => {
   const resposta = txt(req.body.resposta);
   if (!aprovar && !resposta) { req.flash('erro', 'Para devolver, escreva o que o professor precisa corrigir.'); return res.redirect('/adm/reposicoes'); }
   if (aprovar) {
-    await db.batch([
-      ["UPDATE relatorios SET situacao = 'enviado', reposicao_situacao = 'aprovada', reposicao_resposta = ? WHERE id = ?", resposta || null, rel.id],
-      ["UPDATE aulas SET status = 'realizada' WHERE rel_semanal_id = ? AND status <> 'cancelada'", rel.id],
-    ]);
+    await db.run("UPDATE relatorios SET situacao = 'enviado', reposicao_situacao = 'aprovada', reposicao_resposta = ? WHERE id = ?", resposta || null, rel.id);
+    await S.relatorioValendo(rel);
   } else {
     await db.run("UPDATE relatorios SET situacao = 'rascunho', reposicao_situacao = 'negada', reposicao_resposta = ? WHERE id = ?", resposta, rel.id);
   }
   await db.run('INSERT INTO avisos (user_id, titulo, texto) VALUES (?, ?, ?)', rel.professor_id,
-    aprovar ? `A coordenação aprovou a reposição no relatório semanal de ${rel.aluno_nome} (${U.fmtData(rel.data)})` : `A coordenação devolveu o relatório semanal de ${rel.aluno_nome} (${U.fmtData(rel.data)}) para correção`,
+    aprovar ? `A coordenação aprovou o adicional de tempo no relatório de ${rel.aluno_nome} (${U.fmtData(rel.data)})` : `A coordenação não aprovou o adicional de tempo no relatório de ${rel.aluno_nome} (${U.fmtData(rel.data)})`,
     (aprovar ? `O relatório foi aceito com CH de ${U.fmtCH(rel.ch_minutos)}.` : 'Abra Relatórios, corrija e envie de novo.') + (resposta ? `\nResposta da coordenação: ${resposta}` : ''));
-  req.flash('ok', aprovar ? 'Reposição aprovada. O relatório passou a valer e o professor foi avisado.' : 'Relatório devolvido ao professor para correção.');
+  req.flash('ok', aprovar ? 'Adicional de tempo aprovado. O relatório passou a valer e o professor foi avisado.' : 'Relatório devolvido ao professor para correção.');
   res.redirect('/adm/reposicoes');
 });
 
 const formaValida = f => (U.FORMAS[f] ? f : 'pix');
 const dataValida = d => (/^\d{4}-\d{2}-\d{2}$/.test(d || '') ? d : U.hoje());
+// Tirar ou colocar de volta um relatório no contracheque do professor e/ou no extrato dos pais (sem aviso)
+r.post('/relatorios/:id/incluir', async (req, res) => {
+  const campo = req.body.onde === 'contracheque' ? 'fora_contracheque' : 'fora_extrato';
+  const fora = req.body.valor === 'fora' ? 1 : 0;
+  await db.run(`UPDATE relatorios SET ${campo} = ? WHERE id = ?`, fora, req.params.id);
+  req.flash('ok', `${fora ? 'Retirado do' : 'Colocado de volta no'} ${campo === 'fora_contracheque' ? 'contracheque do professor' : 'extrato dos pais'}.`);
+  res.redirect(voltar(req.body.voltar, '/adm/relatorios'));
+});
 r.post('/relatorios/:id/pago', async (req, res) => {
   const pago = req.body.valor === '1';
   const quando = pago ? dataValida(req.body.data) : null;
@@ -543,20 +630,20 @@ r.get('/financeiro', async (req, res) => {
   }
   meses.forEach((x, i) => { const ant = meses[i - 1]; x.crescimento = ant && ant.entradas > 0 ? (x.entradas - ant.entradas) / ant.entradas : null; });
   const atual = meses[meses.length - 1];
-  const pendente = await db.get(`SELECT COALESCE(SUM(CASE WHEN pago_responsavel = 0 THEN valor_responsavel END),0) AS receber,
-    COALESCE(SUM(CASE WHEN pago_professor = 0 THEN valor_professor END),0) AS pagar FROM relatorios WHERE situacao = 'enviado'`);
+  const pendente = await db.get(`SELECT COALESCE(SUM(CASE WHEN pago_responsavel = 0 AND fora_extrato = 0 THEN valor_responsavel END),0) AS receber,
+    COALESCE(SUM(CASE WHEN pago_professor = 0 AND fora_contracheque = 0 THEN valor_professor END),0) AS pagar FROM relatorios WHERE situacao = 'enviado'`);
   const lancamentos = await db.all('SELECT * FROM lancamentos WHERE substr(data,1,7) = ? ORDER BY data, id', mes);
   const responsaveis = (await db.all(`SELECT u.id, u.nome, u.telefone,
       COALESCE(SUM(CASE WHEN r.pago_responsavel = 0 THEN r.valor_responsavel END),0) AS devendo,
       COALESCE(SUM(CASE WHEN r.pago_responsavel = 1 THEN r.valor_responsavel END),0) AS pago,
       COUNT(r.id) AS n
-    FROM users u JOIN alunos a ON a.responsavel_id = u.id JOIN vinculos v ON v.aluno_id = a.id JOIN relatorios r ON r.vinculo_id = v.id AND r.situacao = 'enviado'
+    FROM users u JOIN alunos a ON a.responsavel_id = u.id JOIN vinculos v ON v.aluno_id = a.id JOIN relatorios r ON r.vinculo_id = v.id AND r.situacao = 'enviado' AND r.fora_extrato = 0
     GROUP BY u.id ORDER BY devendo DESC, u.nome`));
   const professores = (await db.all(`SELECT p.user_id AS id, p.nome_completo,
       COALESCE(SUM(CASE WHEN r.pago_professor = 0 THEN r.valor_professor END),0) AS a_repassar,
       COALESCE(SUM(CASE WHEN r.pago_professor = 1 THEN r.valor_professor END),0) AS repassado,
       COALESCE(SUM(r.ch_minutos),0) AS ch
-    FROM professores p JOIN vinculos v ON v.professor_id = p.user_id JOIN relatorios r ON r.vinculo_id = v.id AND r.situacao = 'enviado'
+    FROM professores p JOIN vinculos v ON v.professor_id = p.user_id JOIN relatorios r ON r.vinculo_id = v.id AND r.situacao = 'enviado' AND r.fora_contracheque = 0
     GROUP BY p.user_id ORDER BY a_repassar DESC, p.nome_completo`));
   res.render('admin/financeiro', { mes, meses, atual, pendente, lancamentos, responsaveis, professores });
 });
@@ -576,9 +663,9 @@ r.post('/financeiro/quitar', async (req, res) => {
   const id = Number(req.body.id);
   const quando = dataValida(req.body.data);
   if (req.body.quem === 'professor') {
-    (await db.run("UPDATE relatorios SET pago_professor = 1, pago_professor_em = ? WHERE pago_professor = 0 AND situacao = 'enviado' AND vinculo_id IN (SELECT id FROM vinculos WHERE professor_id = ?)", quando, id));
+    (await db.run("UPDATE relatorios SET pago_professor = 1, pago_professor_em = ? WHERE pago_professor = 0 AND situacao = 'enviado' AND fora_contracheque = 0 AND vinculo_id IN (SELECT id FROM vinculos WHERE professor_id = ?)", quando, id));
   } else {
-    (await db.run(`UPDATE relatorios SET pago_responsavel = 1, pago_responsavel_em = ?, forma_pagamento = ? WHERE pago_responsavel = 0 AND situacao = 'enviado' AND vinculo_id IN
+    (await db.run(`UPDATE relatorios SET pago_responsavel = 1, pago_responsavel_em = ?, forma_pagamento = ? WHERE pago_responsavel = 0 AND situacao = 'enviado' AND fora_extrato = 0 AND vinculo_id IN
       (SELECT v.id FROM vinculos v JOIN alunos a ON a.id = v.aluno_id WHERE a.responsavel_id = ?)`, quando, formaValida(req.body.forma), id));
   }
   req.flash('ok', 'Pagamentos marcados como quitados.');
@@ -604,35 +691,31 @@ r.post('/cancelamentos/:id/abonar', async (req, res) => {
   const b = req.body;
   let msg = 'Atestado aceito: a aula não será cobrada.';
   if (/^\d{4}-\d{2}-\d{2}$/.test(b.data || '') && /^\d{2}:\d{2}$/.test(b.hora_inicio || '') && /^\d{2}:\d{2}$/.test(b.hora_fim || '') && b.hora_fim > b.hora_inicio) {
-    await db.run("INSERT INTO aulas (vinculo_id, data, hora_inicio, hora_fim, status, observacao, remarcada_de) VALUES (?, ?, ?, ?, 'confirmada', ?, ?)",
-      a.vinculo_id, b.data, b.hora_inicio, b.hora_fim, `Reposição da aula de ${U.fmtData(a.data)} (atestado)`, a.id);
+    const problema = await S.checarHorario({ professorId: a.professor_id, alunoId: a.aluno_id, datas: [b.data], ini: b.hora_inicio, fim: b.hora_fim });
+    if (problema) { req.flash('erro', problema + ' Nada foi alterado.'); return res.redirect('/adm/cancelamentos'); }
+    const nid = (await db.run("INSERT INTO aulas (vinculo_id, data, hora_inicio, hora_fim, status, observacao, remarcada_de) VALUES (?, ?, ?, ?, 'confirmada', ?, ?)",
+      a.vinculo_id, b.data, b.hora_inicio, b.hora_fim, `Reposição da aula de ${U.fmtData(a.data)} (atestado)`, a.id)).lastInsertRowid;
     msg += ` Reposição marcada para ${U.fmtData(b.data)} às ${b.hora_inicio}.`;
-    await whatsProfessor(req, a.professor_id, `AULA DE REPOSIÇÃO: ${descAula({ ...a, data: b.data, hora_inicio: b.hora_inicio, hora_fim: b.hora_fim })} (reposição da aula de ${U.fmtData(a.data)}).`);
+    await whatsProfessor(req, a.professor_id, 'Nova aula (reposição)', `${descAula({ ...a, data: b.data, hora_inicio: b.hora_inicio, hora_fim: b.hora_fim })} (reposição da aula de ${U.fmtData(a.data)}).`, { aulas: [nid] });
   }
   await db.run("UPDATE aulas SET cobranca = 'abonada' WHERE id = ?", a.id);
   req.flash('ok', msg);
   res.redirect('/adm/cancelamentos');
 });
 
-// ---------- Relatórios fora do prazo (pedidos de liberação e contagem de atrasos) ----------
+// ---------- Relatórios fora do prazo ----------
+// Lista as aulas sem relatório depois do prazo. A coordenação pode marcar a aula como realizada
+// (sem aviso ao professor): o valor vai para o extrato dos pais; o professor recebe quando entregar.
 r.get('/atrasos', async (req, res) => {
-  const pedidos = await db.all(`SELECT l.*, a.data, a.hora_inicio, a.hora_fim, al.nome AS aluno_nome, v.disciplina, p.nome_completo
-    FROM liberacoes l JOIN aulas a ON a.id = l.aula_id JOIN vinculos v ON v.id = a.vinculo_id JOIN alunos al ON al.id = v.aluno_id
-    JOIN professores p ON p.user_id = l.professor_id ORDER BY l.situacao = 'pendente' DESC, l.id DESC LIMIT 300`);
-  const porProfessor = await db.all(`SELECT p.user_id AS id, p.nome_completo, COUNT(DISTINCT l.aula_id) AS n,
-      MAX(l.criado_em) AS ultimo FROM professores p JOIN liberacoes l ON l.professor_id = p.user_id GROUP BY p.user_id ORDER BY n DESC, p.nome_completo`);
-  res.render('admin/atrasos', { pedidos, porProfessor });
+  const aulas = await S.aulasAtrasadas();
+  const porProfessor = await db.all(`SELECT p.user_id AS id, p.nome_completo, COUNT(*) AS n, MAX(r.enviado_em) AS ultimo
+    FROM relatorios r JOIN vinculos v ON v.id = r.vinculo_id JOIN professores p ON p.user_id = v.professor_id
+    WHERE r.atrasado = 1 GROUP BY p.user_id ORDER BY n DESC, p.nome_completo`);
+  res.render('admin/atrasos', { aulas, porProfessor });
 });
-r.post('/atrasos/:id', async (req, res) => {
-  const l = await db.get("SELECT l.*, a.data, al.nome AS aluno_nome FROM liberacoes l JOIN aulas a ON a.id = l.aula_id JOIN vinculos v ON v.id = a.vinculo_id JOIN alunos al ON al.id = v.aluno_id WHERE l.id = ? AND l.situacao = 'pendente'", req.params.id);
-  if (!l) return res.redirect('/adm/atrasos');
-  const aprovar = req.body.decisao === 'aprovar';
-  const resposta = txt(req.body.resposta);
-  await db.run("UPDATE liberacoes SET situacao = ?, resposta = ?, decidido_em = datetime('now','-3 hours') WHERE id = ?", aprovar ? 'aprovada' : 'negada', resposta || null, l.id);
-  await db.run('INSERT INTO avisos (user_id, titulo, texto) VALUES (?, ?, ?)', l.professor_id,
-    aprovar ? `A coordenação liberou a entrega do relatório de ${l.aluno_nome} (${U.fmtData(l.data)})` : `A coordenação não liberou a entrega do relatório de ${l.aluno_nome} (${U.fmtData(l.data)})`,
-    (aprovar ? 'Você já pode escrever e enviar o relatório. A entrega fica registrada como fora do prazo.' : 'O relatório desta aula não poderá ser entregue.') + (resposta ? `\nResposta da coordenação: ${resposta}` : ''));
-  req.flash('ok', aprovar ? 'Entrega liberada. O professor foi avisado.' : 'Pedido negado. O professor foi avisado.');
+r.post('/atrasos/:aulaId/realizada', async (req, res) => {
+  const ok = await S.cobrarAtraso(req.params.aulaId);
+  req.flash(ok ? 'ok' : 'erro', ok ? 'Aula marcada como realizada. O valor já está no extrato dos pais. O professor recebe quando entregar o relatório.' : 'Esta aula não pode ser marcada (talvez já esteja marcada).');
   res.redirect('/adm/atrasos');
 });
 
@@ -649,7 +732,17 @@ r.get('/contracheque/:id', async (req, res) => {
   const prof = await db.get('SELECT 1 AS x FROM professores WHERE user_id = ?', req.params.id);
   if (!prof) return res.redirect('/adm/professores');
   const mes = U.mesValido(req.query.mes);
-  res.render('contracheque', { mes, cc: await S.contracheque(Number(req.params.id), mes), base: `/adm/contracheque/${req.params.id}?`, cnpj: await getConfig('pagamento_cnpj'), empresa: await getConfig('pagamento_favorecido') });
+  res.render('contracheque', { mes, liberado: true, cc: await S.contracheque(Number(req.params.id), mes), base: `/adm/contracheque/${req.params.id}?`, cnpj: await getConfig('pagamento_cnpj'), empresa: await getConfig('pagamento_favorecido') });
+});
+
+r.post('/adiantamentos', async (req, res) => {
+  const b = req.body;
+  const prof = await db.get('SELECT user_id FROM professores WHERE user_id = ?', b.professor_id);
+  const valor = num(b.valor);
+  if (!prof || !(valor > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(b.data || '')) { req.flash('erro', 'Informe a data e um valor maior que zero.'); return res.redirect(prof ? `/adm/contracheque/${prof.user_id}` : '/adm/professores'); }
+  await db.run('INSERT INTO adiantamentos (professor_id, data, valor, descricao) VALUES (?, ?, ?, ?)', prof.user_id, b.data, valor, txt(b.descricao) || null);
+  req.flash('ok', `Adiantamento de ${U.fmtMoeda(valor)} lançado. Ele é descontado no contracheque de ${U.fmtMes(b.data.slice(0, 7))}.`);
+  res.redirect(`/adm/contracheque/${prof.user_id}?mes=${b.data.slice(0, 7)}`);
 });
 
 // ---------- Atestados ----------

@@ -20,12 +20,13 @@
         <% for (const cel of l.celulas) { %>
           <% if (cel.tipo === 'aula') { %><td><% for (const x of cel.aulas) { %><div class="ph-aula ph-<%= x.status %>" title="<%= U.STATUS[x.status] %>"><b><%= x.aluno_nome %></b><small><%= x.disciplina %><%= x.status === 'nao_confirmada' ? ' · a confirmar' : '' %></small></div><% } %></td>
           <% } else if (cel.tipo === 'vago') { %><td class="pd-vago">VAGO</td>
-          <% } else { %><td class="pd-x">X</td><% } %>
+          <% } else if (cel.tipo === 'ocupado') { %><td class="pd-x">OCUPADO</td>
+          <% } else { %><td class="pd-indisp">INDISPONÍVEL<% if (cel.bairro) { %><small>Bairro: <%= cel.bairro %></small><% } %></td><% } %>
         <% } %>
       </tr>
     <% } %>
     </tbody>
   </table></div>
-  <div class="legenda" style="margin-top:10px"><span class="ph-l-conf">Confirmada</span><span class="ph-l-nc">A confirmar</span><span class="ph-l-real">Realizada</span><span class="pd-l-vago">VAGO = professor disponível e livre</span><span class="pd-l-x">X = indisponível ou ocupado</span></div>
+  <div class="legenda" style="margin-top:10px"><span class="ph-l-conf">Confirmada</span><span class="ph-l-nc">A confirmar</span><span class="ph-l-real">Realizada</span><span class="pd-l-vago">VAGO = professor disponível e livre</span><span class="pd-l-indisp">INDISPONÍVEL (com o bairro, quando o professor informou)</span><span class="pd-l-x">OCUPADO = em outra aula nesse horário</span></div>
   <% } %>
 </div>

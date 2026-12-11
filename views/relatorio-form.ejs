@@ -39,13 +39,20 @@
     <label>Disciplina<input value="<%= rel.disciplina || '' %>" readonly></label>
     <% } %>
   </div>
+  <% const comRep = !admin && !!String(rel.reposicao || '').trim(); %>
+  <% if (rel.remarcacao) { %><div class="aviso aviso-info"><strong>Remarcação registrada pela coordenação:</strong> <%= rel.remarcacao %> (aparece no relatório)</div><% } %>
   <div class="linha">
     <label>Data<input type="date" name="data" value="<%= rel.data || '' %>" <%= admin ? 'required' : 'readonly' %>></label>
-    <label>Início<input type="time" name="hora_inicio" id="hi" value="<%= rel.hora_inicio || '' %>" required></label>
-    <label>Fim<input type="time" name="hora_fim" id="hf" value="<%= rel.hora_fim || '' %>" required></label>
+    <label>Início<input type="time" name="hora_inicio" id="hi" value="<%= rel.hora_inicio || '' %>" required <%= !admin && !comRep ? 'readonly' : '' %> data-agenda="<%= rel.agenda_ini || rel.hora_inicio || '' %>"></label>
+    <label>Fim<input type="time" name="hora_fim" id="hf" value="<%= rel.hora_fim || '' %>" required <%= !admin && !comRep ? 'readonly' : '' %> data-agenda="<%= rel.agenda_fim || rel.hora_fim || '' %>"></label>
     <label>CH (carga horária)<input id="ch" readonly value="<%= rel.ch_minutos ? U.fmtCH(rel.ch_minutos) : '' %>"></label>
     <label>Cabeçalho (aulas do mês)<input name="aulas_label" value="<%= rel.aulas_label || '' %>" placeholder="Ex.: Aulas 01 e 02 do mês 11"></label>
   </div>
+  <% if (!admin) { %>
+  <label class="check" style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" name="reposicao_on" value="1" id="rep-on" style="width:auto" <%= comRep ? 'checked' : '' %>>
+    Houve adicional de tempo nesta aula (a coordenação aprova a nova CH)</label>
+  <label id="rep-box" style="<%= comRep ? '' : 'display:none' %>">Explique o adicional de tempo<textarea name="reposicao" rows="2" placeholder="Ex.: a aula durou 30 minutos a mais para terminar a revisão da prova."><%= rel.reposicao || '' %></textarea></label>
+  <% } %>
   <% if (rel.tipo !== 'falta') { %>
   <label>Assunto da aula<input name="assunto" value="<%= rel.assunto || '' %>" required></label>
   <label>Desenvolvimento<textarea name="desenvolvimento" rows="6" required><%= rel.desenvolvimento || '' %></textarea></label>
@@ -75,6 +82,12 @@
     ch.value = (h ? h + 'h' : '') + (r ? String(r).padStart(h ? 2 : 1, '0') + (h ? '' : 'min') : '');
   }
   hi.addEventListener('input', calc); hf.addEventListener('input', calc); calc();
+  const rep = document.getElementById('rep-on');
+  if (rep) rep.addEventListener('change', () => {
+    document.getElementById('rep-box').style.display = rep.checked ? '' : 'none';
+    for (const el of [hi, hf]) { el.readOnly = !rep.checked; if (!rep.checked) el.value = el.dataset.agenda; }
+    calc();
+  });
 </script>
 <% } %>
 <%- include('partials/rodape') %>

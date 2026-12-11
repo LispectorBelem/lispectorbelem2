@@ -1,7 +1,7 @@
 <% const ex = typeof extra !== 'undefined' ? extra : ''; %>
 <div class="periodo">
   <div class="seg">
-    <a class="<%= per.modo === 'dia' ? 'ativo' : '' %>" href="?modo=dia&ref=<%= per.ref %><%= ex %>">Dia</a>
+    <% if (typeof semDia === 'undefined' || !semDia) { %><a class="<%= per.modo === 'dia' ? 'ativo' : '' %>" href="?modo=dia&ref=<%= per.ref %><%= ex %>">Dia</a><% } %>
     <a class="<%= per.modo === 'semana' ? 'ativo' : '' %>" href="?modo=semana&ref=<%= per.ref %><%= ex %>">Semana</a>
     <a class="<%= per.modo === 'mes' ? 'ativo' : '' %>" href="?modo=mes&ref=<%= per.ref %><%= ex %>">Mês</a>
   </div>

@@ -14,5 +14,7 @@
     { "binding": "ARQUIVOS", "bucket_name": "lispector-arquivos" }
   ],
   "vars": { "NODE_ENV": "production" },
+  // Avisos automáticos (segunda e sábado) e notificações no celular: roda a cada minuto
+  "triggers": { "crons": ["* * * * *"] },
   "observability": { "enabled": true }
 }

@@ -1,5 +1,6 @@
 <%- include('../partials/topo', { titulo: 'Painel' }) %>
 <h1>Painel da administração</h1>
+<%- include('../partials/push', { compacto: true, texto: 'Receba uma notificação no celular quando um professor <strong>recusar uma aula</strong> e a lista de <strong>relatórios não entregues</strong> no sábado, mesmo com o site fechado.' }) %>
 <div class="grade">
   <a class="kpi" href="/adm/professores" style="text-decoration:none"><b><%= totais.professores %></b><span>Professores</span></a>
   <a class="kpi" href="/adm/responsaveis" style="text-decoration:none"><b><%= totais.responsaveis %></b><span>Responsáveis</span></a>
@@ -7,7 +8,7 @@
   <a class="kpi" href="/adm/agenda" style="text-decoration:none"><b><%= totais.naoConfirmadas %></b><span>Aulas a confirmar</span></a>
   <a class="kpi" href="/adm/financeiro" style="text-decoration:none"><b><%= U.fmtMoeda(totais.aReceber) %></b><span>A receber dos responsáveis</span></a>
   <a class="kpi" href="/adm/financeiro" style="text-decoration:none"><b><%= U.fmtMoeda(totais.aRepassar) %></b><span>A repassar aos professores</span></a>
-  <a class="kpi" href="/adm/atrasos" style="text-decoration:none"><b <%- totais.atrasos ? 'style="color:var(--vermelho)"' : '' %>><%= totais.atrasos %></b><span>Pedidos de relatório fora do prazo</span></a>
+  <a class="kpi" href="/adm/atrasos" style="text-decoration:none"><b <%- totais.atrasos ? 'style="color:var(--vermelho)"' : '' %>><%= totais.atrasos %></b><span>Relatórios atrasados (aulas para marcar)</span></a>
   <a class="kpi" href="/adm/reposicoes" style="text-decoration:none"><b <%- totais.reposicoes ? 'style="color:var(--vermelho)"' : '' %>><%= totais.reposicoes %></b><span>Reposições para aprovar (relatório semanal)</span></a>
   <a class="kpi" href="/adm/cancelamentos" style="text-decoration:none"><b <%- totais.cancelamentos ? 'style="color:var(--vermelho)"' : '' %>><%= totais.cancelamentos %></b><span>Cancelamentos fora do prazo para decidir</span></a>
   <a class="kpi" href="/adm/atestados" style="text-decoration:none"><b><%= totais.atestados %></b><span>Atestados (últimos 7 dias)</span></a>

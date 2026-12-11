@@ -14,7 +14,7 @@
     <label>Professor(a)<% if (admin) { %><input name="professor_nome" value="<%= professorNome %>"><% } else { %><input value="<%= professorNome %>" readonly><% } %></label>
     <label>Aluno(a)<input value="<%= rel.aluno_nome || '' %>" readonly></label>
     <label>Disciplina<input value="<%= rel.disciplina || '' %>" readonly></label>
-    <label>Cabeçalho (aulas do mês)<input name="aulas_label" value="<%= rel.aulas_label || '' %>" placeholder="Ex.: Aulas 04 a 06 do mês 12"></label>
+    <label>Contagem (aulas do mês)<input name="aulas_label" value="<%= rel.aulas_label || '' %>" <%= admin ? '' : 'readonly title="Calculada pelo site"' %>></label>
   </div>
 
   <h2>Aulas da semana na agenda</h2>
@@ -22,27 +22,40 @@
   <ul><% for (const t of U.textoItens(agendadas)) { %><li><%= t %></li><% } %></ul>
   <p><strong>CH da semana pela agenda: <%= U.fmtCH(chAgenda) %></strong></p>
   <% } %>
+  <% const remarc = rel.remarcacao || agenda.map(a => U.textoRemarcacao(a)).filter(Boolean).join(' '); %>
+  <% if (remarc) { %><div class="aviso aviso-info"><strong>Remarcação registrada pela coordenação:</strong> <%= remarc %> (aparece no relatório)</div><% } %>
 
   <% if (!admin) { %>
   <label class="check" style="display:flex;gap:8px;align-items:center;font-weight:600;margin-top:10px">
     <input type="checkbox" name="reposicao_on" value="1" id="rep-on" style="width:auto" <%= comRep ? 'checked' : '' %>>
-    Houve reposição ou mudança de horário nesta semana (pedir à coordenação para registrar)</label>
-  <% } else { %><input type="hidden" name="reposicao_on" value="1"><% } %>
-  <div id="rep-box" class="cartao" style="background:#fffaf0;<%= admin || comRep ? '' : 'display:none' %>">
-    <p class="dica" style="margin-top:0"><%= admin ? 'Aulas que valem para este relatório (a CH e o valor são calculados por elas).' : 'Escreva as aulas que você realmente deu nesta semana (data, início e fim). Ex.: o aluno tinha 3 aulas de 1h, faltou em uma, e você repôs com 2 aulas de 1h30. A coordenação confere e aprova.' %></p>
+    Houve adicional de tempo (reposição de tempo): pedir à coordenação para aprovar a CH</label>
+  <div id="rep-box" class="cartao" style="background:#fffaf0;<%= comRep ? '' : 'display:none' %>">
+    <p class="dica" style="margin-top:0">As datas são as da agenda (remarcações já vêm registradas pela coordenação). Ajuste só o horário da aula que teve tempo a mais. A coordenação confere e aprova.</p>
+    <div class="tabela-wrap"><table>
+      <tr><th>Aula</th><th>Início</th><th>Fim</th></tr>
+      <% agendadas.forEach((x, i) => { const it = itens[i] || x; %>
+        <tr><td><%= U.diaSemana(x.data) %> <%= U.fmtData(x.data).slice(0,5) %><br><small>Agenda: <%= U.fmtHora(x.ini) %> às <%= U.fmtHora(x.fim) %></small></td>
+          <td><input type="time" name="r_ini" value="<%= it.ini %>"></td><td><input type="time" name="r_fim" value="<%= it.fim %>"></td></tr>
+      <% }) %>
+    </table></div>
+    <label>Explique o adicional de tempo<textarea name="reposicao" rows="3" placeholder="Ex.: a aula de quarta durou 30 minutos a mais para terminar a revisão da prova."><%= rel.reposicao || '' %></textarea></label>
+    <p class="dica">Esse texto aparece no relatório, para os pais e a coordenação.</p>
+  </div>
+  <% } else { %>
+  <input type="hidden" name="reposicao_on" value="1">
+  <div class="cartao" style="background:#fffaf0">
+    <p class="dica" style="margin-top:0">Aulas que valem para este relatório (a CH e o valor são calculados por elas).</p>
     <div class="tabela-wrap"><table>
       <tr><th>Data</th><th>Início</th><th>Fim</th></tr>
       <% for (const x of linhas) { %>
         <tr><td><input type="date" name="r_data" value="<%= x.data %>"></td><td><input type="time" name="r_ini" value="<%= x.ini %>"></td><td><input type="time" name="r_fim" value="<%= x.fim %>"></td></tr>
       <% } %>
     </table></div>
-    <% if (!admin) { %>
-    <label>O que mudou e por quê?<textarea name="reposicao" rows="3" placeholder="Ex.: O aluno faltou na quarta (03/12). A reposição foi feita na quinta e na sexta, com aulas de 1h30."><%= rel.reposicao || '' %></textarea></label>
-    <p class="dica">Esse texto aparece no relatório, para os pais e a coordenação.</p>
-    <% } else if (rel.reposicao) { %>
-    <label>Reposição (texto do professor, aparece no relatório)<textarea name="reposicao" rows="3"><%= rel.reposicao %></textarea></label>
+    <% if (rel.reposicao) { %>
+    <label>Adicional de tempo (texto do professor, aparece no relatório)<textarea name="reposicao" rows="3"><%= rel.reposicao %></textarea></label>
     <% } %>
   </div>
+  <% } %>
 
   <% if (rel.tipo !== 'falta') { %>
   <label>Assunto das aulas<input name="assunto" value="<%= rel.assunto || '' %>" required></label>

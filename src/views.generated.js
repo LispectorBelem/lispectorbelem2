@@ -32,6 +32,7 @@ titul = __locals.titul,
   aulas = __locals.aulas,
   vinculos = __locals.vinculos,
   csrf = __locals.csrf,
+  alunos = __locals.alunos,
   fixas = __locals.fixas,
   f = __locals.f,
   voltarPar = __locals.voltarPar,
@@ -70,7 +71,7 @@ titul = __locals.titul,
     ;  } else { 
     ; __append("\n  <form method=\"post\" action=\"/adm/aulas\" style=\"margin-top:12px\">\n    <input type=\"hidden\" name=\"_csrf\" value=\"")
     ; __append(escapeFn( csrf ))
-    ; __append("\">\n    <label>Aluno – professor – disciplina<select name=\"vinculo_id\" required><option value=\"\">Escolha…</option>\n      ")
+    ; __append("\">\n    <label>Aluno – professor – disciplina<select name=\"vinculo_id\" id=\"vinc\" required><option value=\"\">Escolha…</option>\n      <option value=\"avulsa\">➕ AULA AVULSA (escolher aluno e professor só para esta aula)</option>\n      ")
     ;  for (const v of vinculos) { 
     ; __append("<option value=\"")
     ; __append(escapeFn( v.id ))
@@ -80,11 +81,28 @@ titul = __locals.titul,
     ; __append(escapeFn( v.professor_nome ))
     ; __append(" – ")
     ; __append(escapeFn( v.disciplina ))
+    ; __append(escapeFn( v.avulsa ? ' (avulsa)' : '' ))
     ; __append("</option>")
     ;  } 
-    ; __append("</select></label>\n    <div class=\"linha\">\n      <label>Data<input type=\"date\" name=\"data\" value=\"")
+    ; __append("</select></label>\n    <div id=\"caixa-avulsa\" class=\"cartao\" style=\"background:#fffaf0;display:none\">\n      <p class=\"dica\" style=\"margin-top:0\">Aula avulsa: o professor fica com o aluno só para esta aula. Depois que ele entregar o relatório, o aluno sai da lista dele.</p>\n      <div class=\"linha\">\n        <label>Aluno<select name=\"av_aluno_id\"><option value=\"\">Escolha…</option>")
+    ;  for (const a of alunos) { 
+    ; __append("<option value=\"")
+    ; __append(escapeFn( a.id ))
+    ; __append("\">")
+    ; __append(escapeFn( a.nome ))
+    ; __append("</option>")
+    ;  } 
+    ; __append("</select></label>\n        <label>Professor<select name=\"av_professor_id\"><option value=\"\">Escolha…</option>")
+    ;  for (const p of professores) { 
+    ; __append("<option value=\"")
+    ; __append(escapeFn( p.id ))
+    ; __append("\">")
+    ; __append(escapeFn( p.nome_completo ))
+    ; __append("</option>")
+    ;  } 
+    ; __append("</select></label>\n        <label>Disciplina<input name=\"av_disciplina\"></label>\n      </div>\n      <div class=\"linha\">\n        <label>Responsável paga (R$/h)<input name=\"av_valor_responsavel\" inputmode=\"decimal\"></label>\n        <label>Professor recebe (R$/h)<input name=\"av_valor_professor\" inputmode=\"decimal\"></label>\n      </div>\n    </div>\n    <div class=\"linha\">\n      <label>Data<input type=\"date\" name=\"data\" value=\"")
     ; __append(escapeFn( per.ref ))
-    ; __append("\" required></label>\n      <label>Início<input type=\"time\" name=\"hora_inicio\" required></label>\n      <label>Fim<input type=\"time\" name=\"hora_fim\" required></label>\n      <label>Repetir por (semanas)<input type=\"number\" name=\"repetir\" min=\"1\" max=\"52\" value=\"1\"></label>\n      <label>Situação<select name=\"status\"><option value=\"nao_confirmada\">Não confirmada</option><option value=\"confirmada\">Confirmada</option></select></label>\n    </div>\n    <label>Observação<input name=\"observacao\"></label>\n    <label class=\"check\" style=\"display:flex;gap:8px;align-items:center;font-weight:600\"><input type=\"checkbox\" name=\"fixa\" value=\"1\" style=\"width:auto\">\n      Aula fixa: repetir toda semana neste mesmo dia e horário, sem data para acabar (você suspende quando quiser)</label>\n    <button class=\"btn btn-pri\">Agendar</button>\n  </form>\n  ")
+    ; __append("\" required></label>\n      <label>Início<input type=\"time\" name=\"hora_inicio\" required></label>\n      <label>Fim<input type=\"time\" name=\"hora_fim\" required></label>\n      <label>Repetir por (semanas)<input type=\"number\" name=\"repetir\" min=\"1\" max=\"52\" value=\"1\"></label>\n      <label>Situação<select name=\"status\"><option value=\"nao_confirmada\">Não confirmada</option><option value=\"confirmada\">Confirmada</option></select></label>\n    </div>\n    <label>Observação<input name=\"observacao\"></label>\n    <label class=\"check\" style=\"display:flex;gap:8px;align-items:center;font-weight:600\"><input type=\"checkbox\" name=\"fixa\" value=\"1\" style=\"width:auto\">\n      Aula fixa: repetir toda semana neste mesmo dia e horário, sem data para acabar (você suspende quando quiser)</label>\n    <p class=\"dica\">A aula só é marcada se o horário estiver dentro da disponibilidade do professor e se nem o aluno nem o professor tiverem outra aula no mesmo horário.</p>\n    <button class=\"btn btn-pri\">Agendar</button>\n  </form>\n  <script>\n    (function () {\n      const s = document.getElementById('vinc'), c = document.getElementById('caixa-avulsa');\n      const f = () => { const av = s.value === 'avulsa'; c.style.display = av ? '' : 'none'; c.querySelectorAll('select,input[name=av_disciplina]').forEach(e => { e.required = av; }); };\n      s.addEventListener('change', f); f();\n    })();\n  </script>\n  ")
     ;  } 
     ; __append("\n</details>\n<details class=\"cartao\" ")
     ; __append(escapeFn( fixas.some(f => f.ativa && !f.confirmada) ? 'open' : '' ))
@@ -124,6 +142,18 @@ titul = __locals.titul,
     ; __append("<br><small>")
     ; __append(escapeFn( a.observacao ))
     ; __append("</small>")
+    ;  } 
+    ; __append("\n        ")
+    ;  if (a.recusada_em && a.status !== 'cancelada') { 
+    ; __append("<br><span class=\"tag tag-aberto\" style=\"background:#fde8e8;color:var(--vermelho)\">Recusada pelo professor</span>")
+    ;  if (a.recusa_motivo) { 
+    ; __append("<br><small>Motivo: ")
+    ; __append(escapeFn( a.recusa_motivo ))
+    ; __append("</small>")
+    ;  } 
+    ; __append("\n        ")
+    ;  } else if (a.ciente_em) { 
+    ; __append("<br><small style=\"color:var(--ok)\">✓ Professor ciente</small>")
     ;  } 
     ; __append("</td>\n      <td>")
     ; __append( include('../partials/status', { s: a.status }) )
@@ -520,67 +550,60 @@ function encode_char(c) {
   function __append(s) { if (s !== undefined && s !== null) __output += s }
   var __locals = (locals || {}),
 titul = __locals.titul,
-  porProfessor = __locals.porProfessor,
+  aulas = __locals.aulas,
   U = __locals.U,
-  pedidos = __locals.pedidos,
-  csrf = __locals.csrf;
+  csrf = __locals.csrf,
+  porProfessor = __locals.porProfessor;
     ; __append( include('../partials/topo', { titulo: 'Atrasos' }) )
-    ; __append("\n<h1>Relatórios fora do prazo</h1>\n<div class=\"aviso aviso-info\">Os relatórios da semana fecham no sábado às 14h (às 21h para quem tem aula no sábado). Depois disso, o professor precisa pedir liberação aqui, com o motivo.</div>\n<div class=\"cartao\">\n  <h2 style=\"margin-top:0\">Atrasos por professor</h2>\n  ")
-    ;  if (!porProfessor.length) { 
-    ; __append("<p class=\"vazio\">Nenhum atraso registrado.</p>")
+    ; __append("\n<h1>Relatórios fora do prazo</h1>\n<div class=\"aviso aviso-info\">Os relatórios da semana fecham no sábado às 14h (às 21h para quem tem aula no sábado). O relatório atrasado é liberado sozinho na segunda-feira às 10h, e o professor recebe o aviso \"RELATÓRIO EM ATRASO LIBERADO\".\n  Se a aula aconteceu, toque em <strong>Marcar como realizada</strong>: o valor vai para o extrato dos pais e o professor <strong>não</strong> é avisado. O valor do professor fica retido e entra no saldo dele no dia 10 do mês seguinte.</div>\n<div class=\"cartao\">\n  <h2 style=\"margin-top:0\">Aulas sem relatório depois do prazo</h2>\n  ")
+    ;  if (!aulas.length) { 
+    ; __append("<p class=\"vazio\">Nenhum relatório atrasado.</p>")
     ;  } else { 
-    ; __append("\n  <div class=\"tabela-wrap\"><table>\n    <tr><th>Professor</th><th class=\"num\">Vezes que atrasou</th><th>Último pedido</th></tr>\n    ")
+    ; __append("\n  <div class=\"tabela-wrap\"><table>\n    <tr><th>Aula</th><th>Professor(a)</th><th>Aluno</th><th>Prazo era</th><th></th></tr>\n    ")
+    ;  for (const a of aulas) { 
+    ; __append("\n      <tr><td>")
+    ; __append(escapeFn( U.diaSemana(a.data) ))
+    ; __append(", ")
+    ; __append(escapeFn( U.fmtData(a.data) ))
+    ; __append("<br><small>")
+    ; __append(escapeFn( a.hora_inicio ))
+    ; __append("–")
+    ; __append(escapeFn( a.hora_fim ))
+    ; __append("</small></td><td>")
+    ; __append(escapeFn( a.professor_nome ))
+    ; __append("</td>\n        <td>")
+    ; __append(escapeFn( a.aluno_nome ))
+    ; __append("<br><small>")
+    ; __append(escapeFn( a.disciplina ))
+    ; __append("</small></td><td>")
+    ; __append(escapeFn( U.fmtInstante(a.prazo) ))
+    ; __append("</td>\n        <td>")
+    ;  if (a.cobranca_id) { 
+    ; __append("<span class=\"tag tag-pago\">Realizada: já está no extrato</span>\n          ")
+    ;  } else { 
+    ; __append("<form method=\"post\" action=\"/adm/atrasos/")
+    ; __append(escapeFn( a.id ))
+    ; __append("/realizada\"><input type=\"hidden\" name=\"_csrf\" value=\"")
+    ; __append(escapeFn( csrf ))
+    ; __append("\"><button class=\"btn btn-peq btn-pri\">Marcar como realizada</button></form>")
+    ;  } 
+    ; __append("</td></tr>\n    ")
+    ;  } 
+    ; __append("\n  </table></div>\n  ")
+    ;  } 
+    ; __append("\n</div>\n<div class=\"cartao\">\n  <h2 style=\"margin-top:0\">Atrasos por professor</h2>\n  ")
+    ;  if (!porProfessor.length) { 
+    ; __append("<p class=\"vazio\">Nenhum relatório entregue com atraso.</p>")
+    ;  } else { 
+    ; __append("\n  <div class=\"tabela-wrap\"><table>\n    <tr><th>Professor</th><th class=\"num\">Relatórios entregues com atraso</th><th>Último</th></tr>\n    ")
     ;  for (const x of porProfessor) { 
     ; __append("<tr><td>")
     ; __append(escapeFn( x.nome_completo ))
     ; __append("</td><td class=\"num\"><b>")
     ; __append(escapeFn( x.n ))
     ; __append("</b></td><td>")
-    ; __append(escapeFn( U.fmtData(String(x.ultimo).slice(0,10)) ))
+    ; __append(escapeFn( x.ultimo ? U.fmtData(String(x.ultimo).slice(0,10)) : '' ))
     ; __append("</td></tr>")
-    ;  } 
-    ; __append("\n  </table></div>\n  ")
-    ;  } 
-    ; __append("\n</div>\n<div class=\"cartao\">\n  <h2 style=\"margin-top:0\">Pedidos de liberação</h2>\n  ")
-    ;  if (!pedidos.length) { 
-    ; __append("<p class=\"vazio\">Nenhum pedido.</p>")
-    ;  } else { 
-    ; __append("\n  <div class=\"tabela-wrap\"><table>\n    <tr><th>Pedido em</th><th>Professor</th><th>Aula</th><th>Prazo era</th><th>Motivo</th><th>Decisão</th></tr>\n    ")
-    ;  for (const l of pedidos) { 
-    ; __append("\n      <tr><td>")
-    ; __append(escapeFn( U.fmtData(l.criado_em.slice(0,10)) ))
-    ; __append(" ")
-    ; __append(escapeFn( l.criado_em.slice(11,16) ))
-    ; __append("</td><td>")
-    ; __append(escapeFn( l.nome_completo ))
-    ; __append("</td>\n        <td>")
-    ; __append(escapeFn( U.fmtData(l.data) ))
-    ; __append(" ")
-    ; __append(escapeFn( l.hora_inicio ))
-    ; __append("<br><small>")
-    ; __append(escapeFn( l.aluno_nome ))
-    ; __append(" – ")
-    ; __append(escapeFn( l.disciplina ))
-    ; __append("</small></td><td>")
-    ; __append(escapeFn( l.prazo ))
-    ; __append("</td><td>")
-    ; __append(escapeFn( l.motivo ))
-    ; __append("</td>\n        <td>")
-    ;  if (l.situacao === 'pendente') { 
-    ; __append("\n          <form method=\"post\" action=\"/adm/atrasos/")
-    ; __append(escapeFn( l.id ))
-    ; __append("\" style=\"min-width:200px\">\n            <input type=\"hidden\" name=\"_csrf\" value=\"")
-    ; __append(escapeFn( csrf ))
-    ; __append("\">\n            <input name=\"resposta\" placeholder=\"Resposta ao professor (opcional)\">\n            <div class=\"acoes\" style=\"margin-top:6px\"><button class=\"btn btn-peq btn-pri\" name=\"decisao\" value=\"aprovar\">Liberar</button><button class=\"btn btn-peq btn-perigo\" name=\"decisao\" value=\"negar\">Não liberar</button></div>\n          </form>\n        ")
-    ;  } else { 
-    ; __append(escapeFn( l.situacao === 'aprovada' ? 'Liberado' : 'Não liberado' ))
-    ;  if (l.resposta) { 
-    ; __append("<br><small>")
-    ; __append(escapeFn( l.resposta ))
-    ; __append("</small>")
-    ;  } 
-    ;  } 
-    ; __append("</td></tr>\n    ")
     ;  } 
     ; __append("\n  </table></div>\n  ")
     ;  } 
@@ -1133,12 +1156,16 @@ function encode_char(c) {
   function __append(s) { if (s !== undefined && s !== null) __output += s }
   var __locals = (locals || {}),
 titul = __locals.titul,
+  compact = __locals.compact,
+  text = __locals.text,
   totais = __locals.totais,
   U = __locals.U,
   sem = __locals.sem,
   aulas = __locals.aulas;
     ; __append( include('../partials/topo', { titulo: 'Painel' }) )
-    ; __append("\n<h1>Painel da administração</h1>\n<div class=\"grade\">\n  <a class=\"kpi\" href=\"/adm/professores\" style=\"text-decoration:none\"><b>")
+    ; __append("\n<h1>Painel da administração</h1>\n")
+    ; __append( include('../partials/push', { compacto: true, texto: 'Receba uma notificação no celular quando um professor <strong>recusar uma aula</strong> e a lista de <strong>relatórios não entregues</strong> no sábado, mesmo com o site fechado.' }) )
+    ; __append("\n<div class=\"grade\">\n  <a class=\"kpi\" href=\"/adm/professores\" style=\"text-decoration:none\"><b>")
     ; __append(escapeFn( totais.professores ))
     ; __append("</b><span>Professores</span></a>\n  <a class=\"kpi\" href=\"/adm/responsaveis\" style=\"text-decoration:none\"><b>")
     ; __append(escapeFn( totais.responsaveis ))
@@ -1154,7 +1181,7 @@ titul = __locals.titul,
     ; __append( totais.atrasos ? 'style="color:var(--vermelho)"' : '' )
     ; __append(">")
     ; __append(escapeFn( totais.atrasos ))
-    ; __append("</b><span>Pedidos de relatório fora do prazo</span></a>\n  <a class=\"kpi\" href=\"/adm/reposicoes\" style=\"text-decoration:none\"><b ")
+    ; __append("</b><span>Relatórios atrasados (aulas para marcar)</span></a>\n  <a class=\"kpi\" href=\"/adm/reposicoes\" style=\"text-decoration:none\"><b ")
     ; __append( totais.reposicoes ? 'style="color:var(--vermelho)"' : '' )
     ; __append(">")
     ; __append(escapeFn( totais.reposicoes ))
@@ -1283,7 +1310,13 @@ titul = __locals.titul,
     ; __append(escapeFn( v.aluno_id ))
     ; __append("\">")
     ; __append(escapeFn( v.aluno_nome ))
-    ; __append("</a></td><td>")
+    ; __append("</a>")
+    ;  if (v.avulsa) { 
+    ; __append(" <small>(avulsa")
+    ; __append(escapeFn( v.encerrado ? ', concluída' : '' ))
+    ; __append(")</small>")
+    ;  } 
+    ; __append("</td><td>")
     ; __append(escapeFn( v.disciplina ))
     ; __append("</td><td class=\"num\">")
     ; __append(escapeFn( U.fmtMoeda(v.valor_hora_responsavel) ))
@@ -1305,6 +1338,17 @@ titul = __locals.titul,
     ; __append(escapeFn( d.hora_inicio ))
     ; __append("–")
     ; __append(escapeFn( d.hora_fim ))
+    ; __append("</td><td>")
+    ;  if (d.tipo === 'indisponivel') { 
+    ; __append("<b class=\"txt-indisp\">INDISPONÍVEL</b>")
+    ;  if (d.bairro) { 
+    ; __append(" <small>(")
+    ; __append(escapeFn( d.bairro ))
+    ; __append(")</small>")
+    ;  } 
+    ;  } else { 
+    ; __append("<span style=\"color:var(--ok)\">Disponível</span>")
+    ;  } 
     ; __append("</td><td class=\"num\">")
     ; __append( include('../partials/excluir', { tipo: 'disponibilidade', id: d.id, aviso: 'Remover este horário?', rotulo: 'Remover' }) )
     ; __append("</td></tr>")
@@ -1415,9 +1459,12 @@ titul = __locals.titul,
   lista = __locals.lista,
   U = __locals.U,
   csrf = __locals.csrf,
+  ro = __locals.ro,
   tip = __locals.tip,
   i = __locals.i,
-  avis = __locals.avis;
+  avis = __locals.avis,
+  rotul = __locals.rotul,
+  volta = __locals.volta;
     ; __append( include('../partials/topo', { titulo: 'Relatórios' }) )
     ; __append("\n<h1>Relatórios de aula</h1>\n<form method=\"get\" class=\"cartao linha\" style=\"align-items:end\">\n  <label>Professor<select name=\"professor\"><option value=\"\">Todos</option>")
     ;  for (const p of professores) { 
@@ -1463,10 +1510,24 @@ titul = __locals.titul,
     ;  if (r.tipo === 'falta') { 
     ; __append("<br><small>Cancelada fora do prazo (cobrada)</small>")
     ;  } 
+    ;  if (r.tipo === 'atraso') { 
+    ; __append("<br><small style=\"color:var(--vermelho)\">Cobrada pela coordenação (relatório ainda não entregue)</small>")
+    ;  } 
+    ;  if (r.semanal) { 
+    ; __append("<br><small>Relatório semanal</small>")
+    ;  } 
+    ;  if (r.retido) { 
+    ; __append("<br><small>Valor do professor retido até ")
+    ; __append(escapeFn( U.fmtData(r.liberado_em) ))
+    ; __append("</small>")
+    ;  } 
     ; __append("</td><td class=\"num\">")
     ; __append(escapeFn( U.fmtCH(r.ch_minutos) ))
     ; __append("</td>\n      <td class=\"num\">")
     ; __append(escapeFn( U.fmtMoeda(r.valor_responsavel) ))
+    ;  if (r.fora_extrato) { 
+    ; __append("<br><small style=\"color:var(--vermelho)\">Fora do extrato</small>")
+    ;  } 
     ; __append("<br>\n        <form method=\"post\" action=\"/adm/relatorios/")
     ; __append(escapeFn( r.id ))
     ; __append("/pago\"><input type=\"hidden\" name=\"_csrf\" value=\"")
@@ -1493,6 +1554,9 @@ titul = __locals.titul,
     ;  } 
     ; __append("</form></td>\n      <td class=\"num\">")
     ; __append(escapeFn( U.fmtMoeda(r.valor_professor) ))
+    ;  if (r.fora_contracheque) { 
+    ; __append("<br><small style=\"color:var(--vermelho)\">Fora do contracheque</small>")
+    ;  } 
     ; __append("<br>\n        <form method=\"post\" action=\"/adm/relatorios/")
     ; __append(escapeFn( r.id ))
     ; __append("/pago\"><input type=\"hidden\" name=\"_csrf\" value=\"")
@@ -1505,12 +1569,28 @@ titul = __locals.titul,
     ; __append(escapeFn( r.pago_professor ? 'tag-pago' : 'tag-aberto' ))
     ; __append("\" style=\"border:0;cursor:pointer\" title=\"Clique para alternar\">")
     ; __append(escapeFn( r.pago_professor ? 'Repassado' : 'A repassar' ))
-    ; __append("</button></form></td>\n      <td><div class=\"acoes\"><a class=\"btn btn-peq\" href=\"/relatorios/")
+    ; __append("</button></form></td>\n      <td><div class=\"acoes\">")
+    ;  for (const [onde, campo, rot] of [['extrato', 'fora_extrato', 'extrato dos pais'], ['contracheque', 'fora_contracheque', 'contracheque']]) { if (onde === 'contracheque' && r.tipo === 'atraso') continue; 
+    ; __append("\n          <form method=\"post\" action=\"/adm/relatorios/")
+    ; __append(escapeFn( r.id ))
+    ; __append("/incluir\"><input type=\"hidden\" name=\"_csrf\" value=\"")
+    ; __append(escapeFn( csrf ))
+    ; __append("\"><input type=\"hidden\" name=\"onde\" value=\"")
+    ; __append(escapeFn( onde ))
+    ; __append("\"><input type=\"hidden\" name=\"valor\" value=\"")
+    ; __append(escapeFn( r[campo] ? 'dentro' : 'fora' ))
+    ; __append("\"><input type=\"hidden\" name=\"voltar\" value=\"")
+    ; __append(escapeFn( voltarAqui ))
+    ; __append("\">\n            <button class=\"btn btn-peq\" title=\"Sem aviso automático\">")
+    ; __append(escapeFn( r[campo] ? '➕ Colocar no ' + rot : '➖ Tirar do ' + rot ))
+    ; __append("</button></form>\n        ")
+    ;  } 
+    ; __append("\n        <a class=\"btn btn-peq\" href=\"/relatorios/")
     ; __append(escapeFn( r.id ))
     ; __append("\">Ver</a><a class=\"btn btn-peq\" href=\"/adm/relatorios/")
     ; __append(escapeFn( r.id ))
     ; __append("/editar\">Editar</a>\n        ")
-    ; __append( include('../partials/excluir', { tipo: 'relatorio', id: r.id, aviso: 'Excluir este relatório? O valor lançado também será removido.' }) )
+    ; __append( include('../partials/excluir', { tipo: 'relatorio', id: r.id, aviso: 'Excluir esta aula dada? O relatório e o valor saem do contracheque e do extrato. O professor não é avisado.', rotulo: 'Excluir aula dada', voltar: voltarAqui }) )
     ; __append("</div></td></tr>\n  ")
     ;  } 
     ; __append("\n</table></div>\n")
@@ -1555,7 +1635,7 @@ titul = __locals.titul,
   csrf = __locals.csrf,
   historico = __locals.historico;
     ; __append( include('../partials/topo', { titulo: 'Reposições' }) )
-    ; __append("\n<h1>Reposições e mudanças de horário</h1>\n<div class=\"aviso aviso-info\">Aqui chegam os relatórios semanais em que o professor informou reposição ou mudança de horário. O relatório só vale (e só entra nos valores) depois que você aprovar. Se devolver, o professor corrige e envia de novo.</div>\n<div class=\"cartao\">\n  <h2 style=\"margin-top:0\">Aguardando sua decisão (")
+    ; __append("\n<h1>Adicional de tempo (reposição)</h1>\n<div class=\"aviso aviso-info\">Aqui chegam os relatórios em que o professor informou <strong>adicional de tempo</strong>. Você decide se aprova a CH. O relatório só vale (e só entra nos valores) depois que você aprovar. Se devolver, o professor corrige e envia de novo.</div>\n<div class=\"cartao\">\n  <h2 style=\"margin-top:0\">Aguardando sua decisão (")
     ; __append(escapeFn( pendentes.length ))
     ; __append(")</h2>\n  ")
     ;  if (!pendentes.length) { 
@@ -1605,7 +1685,7 @@ titul = __locals.titul,
     ;  if (!historico.length) { 
     ; __append("<p class=\"vazio\">Nenhuma ainda.</p>")
     ;  } else { 
-    ; __append("\n  <div class=\"tabela-wrap\"><table>\n    <tr><th>Semana</th><th>Professor</th><th>Aluno</th><th>CH</th><th>Decisão</th><th></th></tr>\n    ")
+    ; __append("\n  <div class=\"tabela-wrap\"><table>\n    <tr><th>Data</th><th>Professor</th><th>Aluno</th><th>CH</th><th>Decisão</th><th></th></tr>\n    ")
     ;  for (const x of historico) { 
     ; __append("\n      <tr><td>")
     ; __append(escapeFn( U.fmtData(x.data) ))
@@ -1820,25 +1900,18 @@ function encode_char(c) {
   var __locals = (locals || {}),
 titul = __locals.titul,
   a = __locals.a,
-  aula = __locals.aula,
-  todasSemana = __locals.todasSemana,
-  sem = __locals.sem,
+  per = __locals.per,
+  aulas = __locals.aulas,
   subtitul = __locals.subtitul,
   mostr = __locals.mostr,
-  navBas = __locals.navBas,
   fixos = __locals.fixos,
-  U = __locals.U,
-  anterior = __locals.anterior,
-  proximo = __locals.proximo,
-  dias = __locals.dias;
+  U = __locals.U;
     ; __append( include('../partials/topo', { titulo: 'Meus horários' }) )
     ; __append("\n<h1>Olá, ")
     ; __append(escapeFn( a.nome.split(' ')[0] ))
     ; __append("!</h1>\n")
-    ; __append( include('../partials/planilha', { aulas: todasSemana, sem, titulo: 'Minha agenda da semana', subtitulo: a.nome, mostra: 'professor', navBase: '?' }) )
-    ; __append("\n<div class=\"cartao\"><h2 style=\"margin-top:0\">Meus dados</h2>")
-    ; __append( include('../partials/ficha-aluno', { a }) )
-    ; __append("</div>\n")
+    ; __append( include('../partials/agenda-periodo', { per, aulas, titulo: per.modo === 'mes' ? 'Minha agenda do mês' : 'Minha agenda da semana', subtitulo: a.nome, mostra: 'professor' }) )
+    ; __append("\n")
     ;  if (fixos.length) { 
     ; __append("\n<div class=\"cartao\"><h2 style=\"margin-top:0\">Dias fixos de aula</h2>\n  <table>")
     ;  for (const f of fixos) { 
@@ -1856,41 +1929,9 @@ titul = __locals.titul,
     ;  } 
     ; __append("</table>\n</div>\n")
     ;  } 
-    ; __append("\n<div class=\"cartao\">\n  <div class=\"cab\"><h2 style=\"margin:0\">Agenda da semana</h2>\n    <div class=\"nav-per\"><a href=\"?ref=")
-    ; __append(escapeFn( anterior ))
-    ; __append("\">‹</a><strong>")
-    ; __append(escapeFn( U.fmtData(sem.inicio) ))
-    ; __append(" a ")
-    ; __append(escapeFn( U.fmtData(sem.fim) ))
-    ; __append("</strong><a href=\"?ref=")
-    ; __append(escapeFn( proximo ))
-    ; __append("\">›</a><a class=\"hoje\" href=\"?\">Hoje</a></div></div>\n  <div class=\"legenda\"><span class=\"l-minha\">Aula</span><span class=\"l-disp\">Livre</span></div>\n  <div class=\"semana\">\n    ")
-    ;  for (const d of dias) { 
-    ; __append("\n      <div class=\"dia ")
-    ; __append(escapeFn( d.data === U.hoje() ? 'hoje' : '' ))
-    ; __append("\"><h4>")
-    ; __append(escapeFn( d.nome ))
-    ; __append("<small>")
-    ; __append(escapeFn( U.fmtData(d.data) ))
-    ; __append("</small></h4>\n        ")
-    ;  if (!d.aulas.length) { 
-    ; __append("<div class=\"slot slot-disponivel\">Disponível</div>")
-    ;  } 
-    ; __append("\n        ")
-    ;  for (const x of d.aulas) { 
-    ; __append("<div class=\"slot slot-minha\"><b>")
-    ; __append(escapeFn( x.hora_inicio ))
-    ; __append("–")
-    ; __append(escapeFn( x.hora_fim ))
-    ; __append("</b>")
-    ; __append(escapeFn( x.disciplina ))
-    ; __append("<br><small>")
-    ; __append(escapeFn( x.professor_nome ))
-    ; __append("</small></div>")
-    ;  } 
-    ; __append("\n      </div>\n    ")
-    ;  } 
-    ; __append("\n  </div>\n</div>\n")
+    ; __append("\n<div class=\"cartao\"><h2 style=\"margin-top:0\">Meus dados</h2>")
+    ; __append( include('../partials/ficha-aluno', { a }) )
+    ; __append("</div>\n")
     ; __append( include('../partials/rodape') )
     ; __append("\n")
   return __output;
@@ -2000,14 +2041,22 @@ function encode_char(c) {
   var __locals = (locals || {}),
 titul = __locals.titul,
   cc = __locals.cc,
+  user = __locals.user,
   base = __locals.base,
   U = __locals.U,
   mes = __locals.mes,
+  liberado = __locals.liberado,
+  liberaTexto = __locals.liberaTexto,
   empresa = __locals.empresa,
-  cnpj = __locals.cnpj;
+  cnpj = __locals.cnpj,
+  tip = __locals.tip,
+  i = __locals.i,
+  avis = __locals.avis,
+  volta = __locals.volta,
+  csrf = __locals.csrf;
     ; __append( include('partials/topo', { titulo: 'Contracheque' }) )
     ; __append("\n")
-    ;  const p = cc.prof; 
+    ;  const p = cc.prof; const adm = user.role === 'admin'; 
     ; __append("\n<div class=\"cab nao-imprimir\">\n  <h1>Contracheque</h1>\n  <div class=\"acoes\">\n    <div class=\"nav-per\"><a href=\"")
     ; __append(escapeFn( base ))
     ; __append("mes=")
@@ -2020,7 +2069,19 @@ titul = __locals.titul,
     ; __append(escapeFn( base ))
     ; __append("mes=")
     ; __append(escapeFn( U.somarMes(mes, 1) ))
-    ; __append("\">›</a></div>\n    <button type=\"button\" class=\"btn btn-pri\" onclick=\"window.print()\">Imprimir / salvar em PDF</button>\n  </div>\n</div>\n<div class=\"doc\">\n  <div class=\"doc-cab\">\n    <img src=\"/img/logo.png\" alt=\"Lispector\">\n    <div class=\"doc-id\"><strong>Demonstrativo de pagamento</strong>Prestação de serviços de aulas particulares<br>Referência: ")
+    ; __append("\">›</a></div>\n    ")
+    ;  if (liberado) { 
+    ; __append("<button type=\"button\" class=\"btn btn-pri\" onclick=\"window.print()\">Imprimir / salvar em PDF</button>")
+    ;  } 
+    ; __append("\n  </div>\n</div>\n")
+    ;  if (!liberado) { 
+    ; __append("\n  <div class=\"cartao\"><p class=\"vazio\">O contracheque de ")
+    ; __append(escapeFn( U.fmtMes(mes) ))
+    ; __append(" fica disponível em <strong>")
+    ; __append(escapeFn( liberaTexto ))
+    ; __append("</strong> (último dia do mês às 20h).</p>\n  <p style=\"text-align:center\"><a class=\"btn\" href=\"/professor/saldo\">Ver meu saldo</a></p></div>\n")
+    ;  } else { 
+    ; __append("\n<div class=\"doc\">\n  <div class=\"doc-cab\">\n    <img src=\"/img/logo.png\" alt=\"Lispector\">\n    <div class=\"doc-id\"><strong>Demonstrativo de pagamento</strong>Prestação de serviços de aulas particulares<br>Referência: ")
     ; __append(escapeFn( U.fmtMes(mes) ))
     ; __append("</div>\n  </div>\n  <div class=\"doc-dados\">\n    <div><small>Contratante</small><br><strong>")
     ; __append(escapeFn( empresa ))
@@ -2033,7 +2094,7 @@ titul = __locals.titul,
     ; __append("<br>")
     ; __append(escapeFn( p.email ))
     ;  } 
-    ; __append("</div>\n  </div>\n  ")
+    ; __append("</div>\n  </div>\n  <h3>Aulas do mês</h3>\n  ")
     ;  if (!cc.linhas.length) { 
     ; __append("<p class=\"vazio\">Nenhuma aula neste mês.</p>")
     ;  } else { 
@@ -2042,9 +2103,7 @@ titul = __locals.titul,
     ; __append("\n      <tr><td>")
     ; __append(escapeFn( U.fmtData(x.data) ))
     ; __append("</td><td>")
-    ; __append(escapeFn( x.hora_inicio ))
-    ; __append("–")
-    ; __append(escapeFn( x.hora_fim ))
+    ; __append(escapeFn( x.semanal ? 'Semana' : x.hora_inicio + '–' + x.hora_fim ))
     ; __append("</td><td>")
     ; __append(escapeFn( x.aluno_nome ))
     ; __append("</td>\n        <td>")
@@ -2059,28 +2118,112 @@ titul = __locals.titul,
     ; __append("</td><td class=\"num\">")
     ; __append(escapeFn( U.fmtMoeda(x.valor_professor) ))
     ; __append("</td>\n        <td>")
+    ;  if (x.retido) { 
+    ; __append("<b class=\"txt-indisp\">Valor retido</b><br><small>Relatório entregue com atraso. Saldo liberado em ")
+    ; __append(escapeFn( U.fmtData(x.liberado_em) ))
+    ; __append("</small>\n          ")
+    ;  } else { 
     ; __append(escapeFn( x.pago_professor ? 'Pago' + (x.pago_professor_em ? ' em ' + U.fmtData(x.pago_professor_em.slice(0,10)) : '') : 'A pagar' ))
+    ;  } 
     ; __append("</td></tr>\n    ")
     ;  } 
     ; __append("\n    <tfoot><tr><td colspan=\"4\">")
     ; __append(escapeFn( cc.linhas.length ))
-    ; __append(" aula(s)</td><td class=\"num\">")
+    ; __append(" relatório(s)</td><td class=\"num\">")
     ; __append(escapeFn( U.fmtCH(cc.ch) ))
     ; __append("</td><td></td><td class=\"num\">")
     ; __append(escapeFn( U.fmtMoeda(cc.total) ))
-    ; __append("</td><td></td></tr></tfoot>\n  </table></div>\n  <div class=\"doc-total\"><span>Total bruto: <b>")
-    ; __append(escapeFn( U.fmtMoeda(cc.total) ))
-    ; __append("</b></span><span>Já pago: <b>")
-    ; __append(escapeFn( U.fmtMoeda(cc.pago) ))
-    ; __append("</b></span><span>A pagar: <b>")
-    ; __append(escapeFn( U.fmtMoeda(cc.aPagar) ))
-    ; __append("</b></span></div>\n  ")
+    ; __append("</td><td></td></tr></tfoot>\n  </table></div>\n  ")
     ;  } 
-    ; __append("\n  <div class=\"assinaturas\"><div>")
+    ; __append("\n  ")
+    ;  if (cc.liberadas.length) { 
+    ; __append("\n  <h3>Valor retido de meses anteriores, liberado neste mês</h3>\n  <div class=\"tabela-wrap\"><table>\n    <tr><th>Data da aula</th><th>Aluno</th><th>Disciplina</th><th class=\"num\">Valor</th></tr>\n    ")
+    ;  for (const x of cc.liberadas) { 
+    ; __append("<tr><td>")
+    ; __append(escapeFn( U.fmtData(x.data) ))
+    ; __append("</td><td>")
+    ; __append(escapeFn( x.aluno_nome ))
+    ; __append("</td><td>")
+    ; __append(escapeFn( x.disciplina ))
+    ; __append("</td><td class=\"num\">")
+    ; __append(escapeFn( U.fmtMoeda(x.valor_professor) ))
+    ; __append("</td></tr>")
+    ;  } 
+    ; __append("\n  </table></div>\n  ")
+    ;  } 
+    ; __append("\n  ")
+    ;  if (cc.adiantamentos.length || adm) { 
+    ; __append("\n  <h3>Adiantamentos</h3>\n  ")
+    ;  if (!cc.adiantamentos.length) { 
+    ; __append("<p class=\"dica\">Nenhum adiantamento neste mês.</p>")
+    ;  } else { 
+    ; __append("\n  <div class=\"tabela-wrap\"><table>\n    <tr><th>Data</th><th>Descrição</th><th class=\"num\">Valor</th>")
+    ;  if (adm) { 
+    ; __append("<th class=\"nao-imprimir\"></th>")
+    ;  } 
+    ; __append("</tr>\n    ")
+    ;  for (const x of cc.adiantamentos) { 
+    ; __append("<tr><td>")
+    ; __append(escapeFn( U.fmtData(x.data) ))
+    ; __append("</td><td>")
+    ; __append(escapeFn( x.descricao || 'Adiantamento' ))
+    ; __append("</td><td class=\"num\">– ")
+    ; __append(escapeFn( U.fmtMoeda(x.valor) ))
+    ; __append("</td>\n      ")
+    ;  if (adm) { 
+    ; __append("<td class=\"nao-imprimir\">")
+    ; __append( include('partials/excluir', { tipo: 'adiantamento', id: x.id, aviso: 'Excluir este adiantamento?', voltar: base + 'mes=' + mes }) )
+    ; __append("</td>")
+    ;  } 
+    ; __append("</tr>")
+    ;  } 
+    ; __append("\n  </table></div>\n  ")
+    ;  } 
+    ; __append("\n  ")
+    ;  } 
+    ; __append("\n  <table class=\"resumo-cc\" style=\"margin-top:14px\">\n    <tr><td>Valor das aulas do mês</td><td class=\"num\">")
+    ; __append(escapeFn( U.fmtMoeda(cc.total) ))
+    ; __append("</td></tr>\n    ")
+    ;  if (cc.retido) { 
+    ; __append("<tr><td>(–) Valor retido (relatórios com atraso)</td><td class=\"num\">– ")
+    ; __append(escapeFn( U.fmtMoeda(cc.retido) ))
+    ; __append("</td></tr>")
+    ;  } 
+    ; __append("\n    ")
+    ;  if (cc.liberado) { 
+    ; __append("<tr><td>(+) Valor retido do mês anterior, liberado</td><td class=\"num\">+ ")
+    ; __append(escapeFn( U.fmtMoeda(cc.liberado) ))
+    ; __append("</td></tr>")
+    ;  } 
+    ; __append("\n    ")
+    ;  if (cc.adiantado) { 
+    ; __append("<tr><td>(–) Adiantamentos</td><td class=\"num\">– ")
+    ; __append(escapeFn( U.fmtMoeda(cc.adiantado) ))
+    ; __append("</td></tr>")
+    ;  } 
+    ; __append("\n    <tr class=\"total\"><td><b>Total a receber</b></td><td class=\"num\"><b>")
+    ; __append(escapeFn( U.fmtMoeda(cc.liquido) ))
+    ; __append("</b></td></tr>\n    <tr><td>Já pago</td><td class=\"num\">")
+    ; __append(escapeFn( U.fmtMoeda(cc.pago) ))
+    ; __append("</td></tr>\n  </table>\n  <div class=\"assinaturas\"><div>")
     ; __append(escapeFn( empresa ))
     ; __append("</div><div>")
     ; __append(escapeFn( p.nome_completo ))
     ; __append("</div></div>\n</div>\n")
+    ;  if (adm) { 
+    ; __append("\n<form method=\"post\" action=\"/adm/adiantamentos\" class=\"cartao nao-imprimir\">\n  <input type=\"hidden\" name=\"_csrf\" value=\"")
+    ; __append(escapeFn( csrf ))
+    ; __append("\"><input type=\"hidden\" name=\"professor_id\" value=\"")
+    ; __append(escapeFn( p.user_id ))
+    ; __append("\">\n  <h2 style=\"margin-top:0\">Lançar adiantamento para ")
+    ; __append(escapeFn( p.nome_completo ))
+    ; __append("</h2>\n  <div class=\"linha\">\n    <label>Data<input type=\"date\" name=\"data\" value=\"")
+    ; __append(escapeFn( U.hoje().slice(0,7) === mes ? U.hoje() : mes + '-01' ))
+    ; __append("\" required></label>\n    <label>Valor (R$)<input name=\"valor\" inputmode=\"decimal\" required></label>\n    <label>Descrição<input name=\"descricao\" placeholder=\"Ex.: adiantamento pedido pela professora\"></label>\n  </div>\n  <p class=\"dica\">O adiantamento é descontado no contracheque do mês da data informada.</p>\n  <button class=\"btn btn-pri\">Lançar adiantamento</button>\n</form>\n")
+    ;  } 
+    ; __append("\n")
+    ;  } 
+    ; __append("\n")
     ; __append( include('partials/rodape') )
     ; __append("\n")
   return __output;
@@ -2267,6 +2410,91 @@ titul = __locals.titul,
   return __output;
 
 },
+  "partials/agenda-periodo": function anonymous(locals, escapeFn, include, rethrow
+) {
+escapeFn = escapeFn || function (markup) {
+  return markup == undefined
+    ? ''
+    : String(markup)
+      .replace(_MATCH_HTML, encode_char);
+};
+var _ENCODE_HTML_RULES = {
+      "&": "&amp;"
+    , "<": "&lt;"
+    , ">": "&gt;"
+    , '"': "&#34;"
+    , "'": "&#39;"
+    }
+  , _MATCH_HTML = /[&<>'"]/g;
+function encode_char(c) {
+  return _ENCODE_HTML_RULES[c] || c;
+};
+;
+  var __output = "";
+  function __append(s) { if (s !== undefined && s !== null) __output += s }
+  var __locals = (locals || {}),
+Agenda = __locals.Agenda,
+  de = __locals.de,
+  pais = __locals.pais,
+  e = __locals.e,
+  aluno = __locals.aluno,
+  escolhe = __locals.escolhe,
+  Semana = __locals.Semana,
+  ou = __locals.ou,
+  M = __locals.M,
+  s = __locals.s,
+  mostra = __locals.mostra,
+  em = __locals.em,
+  tabela = __locals.tabela,
+  dias = __locals.dias,
+  x = __locals.x,
+  hor = __locals.hor,
+  rios = __locals.rios,
+  Receb = __locals.Receb,
+  per = __locals.per,
+  S = __locals.S,
+  aulas = __locals.aulas,
+  odo = __locals.odo,
+  titulo = __locals.titulo,
+  subtitulo = __locals.subtitulo,
+  semDi = __locals.semDi,
+  U = __locals.U,
+  inici = __locals.inici,
+  fi = __locals.fi,
+  aula = __locals.aula,
+  se = __locals.se,
+  semNa = __locals.semNa,
+  semCa = __locals.semCa;
+    ; __append("\n")
+    ; __append( include('periodo', { per, semDia: true }) )
+    ; __append("\n")
+    ;  if (per.modo === 'mes') {
+     const semanas = []; let s0 = U.semanaDe(per.inicio).inicio;
+     while (s0 <= per.fim) { semanas.push({ inicio: s0, fim: U.addDays(s0, 6) }); s0 = U.addDays(s0, 7); } 
+    ; __append("\n<div class=\"doc planilha-doc\">\n  <div class=\"doc-cab\">\n    <img src=\"/img/logo.png\" alt=\"Lispector – Aulas particulares e Reforço Escolar\">\n    <div class=\"doc-id\"><strong>")
+    ; __append(escapeFn( titulo ))
+    ; __append("</strong>")
+    ;  if (subtitulo) { 
+    ; __append(escapeFn( subtitulo ))
+    ; __append("<br>")
+    ;  } 
+    ; __append(escapeFn( U.fmtMes(per.inicio.slice(0, 7)) ))
+    ; __append("</div>\n  </div>\n  <div class=\"acoes nao-imprimir\" style=\"justify-content:flex-end;margin-bottom:10px\">\n    <button type=\"button\" class=\"btn btn-peq\" onclick=\"document.body.classList.add('so-planilha');window.print();document.body.classList.remove('so-planilha')\">Imprimir / salvar em PDF</button>\n  </div>\n  ")
+    ;  for (const sm of semanas) { 
+    ; __append("\n    ")
+    ; __append( include('planilha', { aulas: aulas.filter(x => x.data >= sm.inicio && x.data <= sm.fim && x.data >= per.inicio && x.data <= per.fim), sem: sm, titulo, subtitulo, mostra, semNav: true, semCab: true }) )
+    ; __append("\n  ")
+    ;  } 
+    ; __append("\n</div>\n")
+    ;  } else { 
+    ; __append("\n  ")
+    ; __append( include('planilha', { aulas, sem: { inicio: per.inicio, fim: per.fim }, titulo, subtitulo, mostra, semNav: true }) )
+    ; __append("\n")
+    ;  } 
+    ; __append("\n")
+  return __output;
+
+},
   "partials/excluir": function anonymous(locals, escapeFn, include, rethrow
 ) {
 escapeFn = escapeFn || function (markup) {
@@ -2434,6 +2662,17 @@ Lista = __locals.Lista,
     ;  } else { 
     ; __append("<span class=\"tag tag-nao_confirmada\">Ativa · a confirmar</span>")
     ;  } 
+    ; __append("\n        ")
+    ;  if (f.ativa && f.recusada_em) { 
+    ; __append("<br><span class=\"tag\" style=\"background:#fde8e8;color:var(--vermelho)\">Recusada pelo professor</span>")
+    ;  if (f.recusa_motivo) { 
+    ; __append("<br><small>")
+    ; __append(escapeFn( f.recusa_motivo ))
+    ; __append("</small>")
+    ;  } 
+    ;  } else if (f.ativa && f.ciente_em) { 
+    ; __append("<br><small style=\"color:var(--ok)\">✓ Professor ciente</small>")
+    ;  } 
     ; __append("</td>\n      <td><div class=\"acoes\">\n        ")
     ;  const botao = (acao, rot, classe, aviso) => { 
     ; __append("\n          <form method=\"post\" action=\"/adm/fixas/")
@@ -2513,6 +2752,7 @@ Semana = __locals.Semana,
   mostrarNome = __locals.mostrarNome,
   U = __locals.U,
   livr = __locals.livr,
+  indis = __locals.indis,
   mostrarAulas = __locals.mostrarAulas,
   a = __locals.a,
   inici = __locals.inici,
@@ -2536,8 +2776,8 @@ Semana = __locals.Semana,
     ; __append(escapeFn( navBase ))
     ; __append("ref=")
     ; __append(escapeFn( U.hoje() ))
-    ; __append("\">Hoje</a></div></div>\n<p class=\"dica\">Os horários que já têm aula marcada saem daqui automaticamente.</p>\n<div class=\"legenda\"><span class=\"l-disp\">Livre</span><span class=\"l-minha\">Aula marcada</span></div>\n<div class=\"semana\">\n  ")
-    ;  for (const d of dias) { if (d.nome === 'Domingo' && !d.livres.length && !d.aulas.length) continue; 
+    ; __append("\">Hoje</a></div></div>\n<p class=\"dica\">Os horários que já têm aula marcada saem daqui automaticamente.</p>\n<div class=\"legenda\"><span class=\"l-disp\">Livre</span><span class=\"l-minha\">Aula marcada</span><span class=\"pd-l-indisp\">Indisponível</span></div>\n<div class=\"semana\">\n  ")
+    ;  for (const d of dias) { if (d.nome === 'Domingo' && !d.livres.length && !d.aulas.length && !(d.indisponiveis || []).length) continue; 
     ; __append("\n    <div class=\"dia ")
     ; __append(escapeFn( d.data === U.hoje() ? 'hoje' : '' ))
     ; __append("\"><h4>")
@@ -2545,7 +2785,7 @@ Semana = __locals.Semana,
     ; __append("<small>")
     ; __append(escapeFn( U.fmtData(d.data) ))
     ; __append("</small></h4>\n      ")
-    ;  const itens = [...d.livres.map(x => ({ ...x, livre: true })), ...(mostrarAulas ? d.aulas.map(a => ({ inicio: a.hora_inicio, fim: a.hora_fim, nome: a.aluno_nome, prof: a.professor_nome, livre: false })) : [])].sort((a, b) => a.inicio.localeCompare(b.inicio)); 
+    ;  const itens = [...d.livres.map(x => ({ ...x, livre: true })), ...(d.indisponiveis || []).map(x => ({ ...x, indisp: true })), ...(mostrarAulas ? d.aulas.map(a => ({ inicio: a.hora_inicio, fim: a.hora_fim, nome: a.aluno_nome, prof: a.professor_nome, livre: false })) : [])].sort((a, b) => a.inicio.localeCompare(b.inicio)); 
     ; __append("\n      ")
     ;  if (!itens.length) { 
     ; __append("<small class=\"dica\">—</small>")
@@ -2553,7 +2793,20 @@ Semana = __locals.Semana,
     ; __append("\n      ")
     ;  for (const x of itens) { 
     ; __append("\n        ")
-    ;  if (x.livre) { 
+    ;  if (x.indisp) { 
+    ; __append("<div class=\"slot slot-indisp\"><b>")
+    ; __append(escapeFn( x.inicio ))
+    ; __append("–")
+    ; __append(escapeFn( x.fim ))
+    ; __append("</b>INDISPONÍVEL")
+    ; __append(escapeFn( mostrarNome ? ' – ' + x.nome : '' ))
+    ;  if (x.bairro) { 
+    ; __append("<br><small>Bairro: ")
+    ; __append(escapeFn( x.bairro ))
+    ; __append("</small>")
+    ;  } 
+    ; __append("</div>\n        ")
+    ;  } else if (x.livre) { 
     ; __append("<div class=\"slot slot-disponivel\"><b>")
     ; __append(escapeFn( x.inicio ))
     ; __append("–")
@@ -2603,15 +2856,20 @@ function encode_char(c) {
   var __locals = (locals || {}),
 extra = __locals.extra,
   extr = __locals.extr,
+  semDia = __locals.semDia,
   per = __locals.per,
   U = __locals.U;
     ;  const ex = typeof extra !== 'undefined' ? extra : ''; 
-    ; __append("\n<div class=\"periodo\">\n  <div class=\"seg\">\n    <a class=\"")
+    ; __append("\n<div class=\"periodo\">\n  <div class=\"seg\">\n    ")
+    ;  if (typeof semDia === 'undefined' || !semDia) { 
+    ; __append("<a class=\"")
     ; __append(escapeFn( per.modo === 'dia' ? 'ativo' : '' ))
     ; __append("\" href=\"?modo=dia&ref=")
     ; __append(escapeFn( per.ref ))
     ; __append(escapeFn( ex ))
-    ; __append("\">Dia</a>\n    <a class=\"")
+    ; __append("\">Dia</a>")
+    ;  } 
+    ; __append("\n    <a class=\"")
     ; __append(escapeFn( per.modo === 'semana' ? 'ativo' : '' ))
     ; __append("\" href=\"?modo=semana&ref=")
     ; __append(escapeFn( per.ref ))
@@ -2718,14 +2976,22 @@ Planilha = __locals.Planilha,
     ; __append("</td>\n          ")
     ;  } else if (cel.tipo === 'vago') { 
     ; __append("<td class=\"pd-vago\">VAGO</td>\n          ")
+    ;  } else if (cel.tipo === 'ocupado') { 
+    ; __append("<td class=\"pd-x\">OCUPADO</td>\n          ")
     ;  } else { 
-    ; __append("<td class=\"pd-x\">X</td>")
+    ; __append("<td class=\"pd-indisp\">INDISPONÍVEL")
+    ;  if (cel.bairro) { 
+    ; __append("<small>Bairro: ")
+    ; __append(escapeFn( cel.bairro ))
+    ; __append("</small>")
+    ;  } 
+    ; __append("</td>")
     ;  } 
     ; __append("\n        ")
     ;  } 
     ; __append("\n      </tr>\n    ")
     ;  } 
-    ; __append("\n    </tbody>\n  </table></div>\n  <div class=\"legenda\" style=\"margin-top:10px\"><span class=\"ph-l-conf\">Confirmada</span><span class=\"ph-l-nc\">A confirmar</span><span class=\"ph-l-real\">Realizada</span><span class=\"pd-l-vago\">VAGO = professor disponível e livre</span><span class=\"pd-l-x\">X = indisponível ou ocupado</span></div>\n  ")
+    ; __append("\n    </tbody>\n  </table></div>\n  <div class=\"legenda\" style=\"margin-top:10px\"><span class=\"ph-l-conf\">Confirmada</span><span class=\"ph-l-nc\">A confirmar</span><span class=\"ph-l-real\">Realizada</span><span class=\"pd-l-vago\">VAGO = professor disponível e livre</span><span class=\"pd-l-indisp\">INDISPONÍVEL (com o bairro, quando o professor informou)</span><span class=\"pd-l-x\">OCUPADO = em outra aula nesse horário</span></div>\n  ")
     ;  } 
     ; __append("\n</div>\n")
   return __output;
@@ -2773,11 +3039,23 @@ Planilha = __locals.Planilha,
   navBase = __locals.navBase,
   ex = __locals.ex,
   U = __locals.U,
-  navBas = __locals.navBas;
+  navBas = __locals.navBas,
+  semNav = __locals.semNav,
+  semCab = __locals.semCab;
     ; __append("\n")
     ;  const dias = []; for (let i = 0; i < 7; i++) { const d = U.addDays(sem.inicio, i); if (i < 6 || aulas.some(x => x.data === d)) dias.push(d); }
    const faixas = [...new Set(aulas.map(x => x.hora_inicio + '|' + x.hora_fim))].sort();
-   const nb = typeof navBase !== 'undefined' ? navBase : '?'; 
+   const nb = typeof navBase !== 'undefined' ? navBase : '?';
+   const comNav = typeof semNav === 'undefined' || !semNav;
+   const soTabela = typeof semCab !== 'undefined' && semCab; 
+    ; __append("\n")
+    ;  if (soTabela) { 
+    ; __append("\n  <h3 style=\"margin:14px 0 6px\">Semana de ")
+    ; __append(escapeFn( U.fmtData(sem.inicio) ))
+    ; __append(" a ")
+    ; __append(escapeFn( U.fmtData(sem.fim) ))
+    ; __append("</h3>\n")
+    ;  } else { 
     ; __append("\n<div class=\"doc planilha-doc\">\n  <div class=\"doc-cab\">\n    <img src=\"/img/logo.png\" alt=\"Lispector – Aulas particulares e Reforço Escolar\">\n    <div class=\"doc-id\"><strong>")
     ; __append(escapeFn( titulo ))
     ; __append("</strong>")
@@ -2789,7 +3067,9 @@ Planilha = __locals.Planilha,
     ; __append(escapeFn( U.fmtData(sem.inicio) ))
     ; __append(" a ")
     ; __append(escapeFn( U.fmtData(sem.fim) ))
-    ; __append("</div>\n  </div>\n  <div class=\"acoes nao-imprimir\" style=\"justify-content:space-between;margin-bottom:10px\">\n    <div class=\"nav-per\"><a href=\"")
+    ; __append("</div>\n  </div>\n  <div class=\"acoes nao-imprimir\" style=\"justify-content:space-between;margin-bottom:10px\">\n    ")
+    ;  if (comNav) { 
+    ; __append("<div class=\"nav-per\"><a href=\"")
     ; __append(escapeFn( nb ))
     ; __append("ref=")
     ; __append(escapeFn( U.addDays(sem.inicio, -7) ))
@@ -2801,7 +3081,13 @@ Planilha = __locals.Planilha,
     ; __append(escapeFn( nb ))
     ; __append("ref=")
     ; __append(escapeFn( U.hoje() ))
-    ; __append("\">Hoje</a></div>\n    <button type=\"button\" class=\"btn btn-peq\" onclick=\"document.body.classList.add('so-planilha');window.print();document.body.classList.remove('so-planilha')\">Imprimir / salvar em PDF</button>\n  </div>\n  ")
+    ; __append("\">Hoje</a></div>")
+    ;  } else { 
+    ; __append("<span></span>")
+    ;  } 
+    ; __append("\n    <button type=\"button\" class=\"btn btn-peq\" onclick=\"document.body.classList.add('so-planilha');window.print();document.body.classList.remove('so-planilha')\">Imprimir / salvar em PDF</button>\n  </div>\n")
+    ;  } 
+    ; __append("\n  ")
     ;  if (!faixas.length) { 
     ; __append("<p class=\"vazio\">Nenhuma aula nesta semana.</p>")
     ;  } else { 
@@ -2845,7 +3131,11 @@ Planilha = __locals.Planilha,
     ;  } 
     ; __append("\n    </tbody>\n  </table></div>\n  <div class=\"legenda\" style=\"margin-top:10px\"><span class=\"ph-l-conf\">Confirmada</span><span class=\"ph-l-nc\">A confirmar</span><span class=\"ph-l-real\">Realizada</span><span class=\"ph-l-canc\">Cancelada</span></div>\n  ")
     ;  } 
-    ; __append("\n</div>\n")
+    ; __append("\n")
+    ;  if (!soTabela) { 
+    ; __append("</div>")
+    ;  } 
+    ; __append("\n")
   return __output;
 
 },
@@ -2873,12 +3163,19 @@ function encode_char(c) {
   function __append(s) { if (s !== undefined && s !== null) __output += s }
   var __locals = (locals || {}),
 csrf = __locals.csrf,
-  compacto = __locals.compacto;
+  compacto = __locals.compacto,
+  texto = __locals.texto;
     ; __append("<div class=\"cartao nao-imprimir\" id=\"push-caixa\" data-csrf=\"")
     ; __append(escapeFn( csrf ))
     ; __append("\" data-compacto=\"")
     ; __append(escapeFn( typeof compacto !== 'undefined' && compacto ? 1 : '' ))
-    ; __append("\" style=\"border:2px solid var(--azul-2)\">\n  <h2 style=\"margin-top:0\">🔔 Avisos no celular</h2>\n  <p>Receba uma notificação no celular sempre que uma aula sua for <strong>marcada, cancelada ou remarcada</strong>, mesmo com o site fechado. Faça isso uma vez em cada aparelho.</p>\n  <p class=\"dica\" id=\"push-msg\">Carregando…</p>\n  <div class=\"acoes\">\n    <button type=\"button\" class=\"btn btn-pri\" id=\"push-ativar\" style=\"display:none\">Ativar avisos no celular</button>\n    <button type=\"button\" class=\"btn\" id=\"push-testar\" style=\"display:none\">Enviar aviso de teste</button>\n    <button type=\"button\" class=\"btn\" id=\"push-sair\" style=\"display:none\">Desativar neste aparelho</button>\n  </div>\n</div>\n<script src=\"/js/avisos.js\" defer></script>\n")
+    ; __append("\" style=\"border:2px solid var(--azul-2)\">\n  <h2 style=\"margin-top:0\">🔔 Avisos no celular</h2>\n  <p>")
+    ;  if (typeof texto !== 'undefined' && texto) { 
+    ; __append( texto )
+    ;  } else { 
+    ; __append("Receba uma notificação no celular sempre que uma aula sua for <strong>marcada, cancelada ou remarcada</strong>, mesmo com o site fechado.")
+    ;  } 
+    ; __append(" Faça isso uma vez em cada aparelho.</p>\n  <p class=\"dica\" id=\"push-msg\">Carregando…</p>\n  <div class=\"acoes\">\n    <button type=\"button\" class=\"btn btn-pri\" id=\"push-ativar\" style=\"display:none\">Ativar avisos no celular</button>\n    <button type=\"button\" class=\"btn\" id=\"push-testar\" style=\"display:none\">Enviar aviso de teste</button>\n    <button type=\"button\" class=\"btn\" id=\"push-sair\" style=\"display:none\">Desativar neste aparelho</button>\n  </div>\n</div>\n<script src=\"/js/avisos.js\" defer></script>\n")
   return __output;
 
 },
@@ -2982,7 +3279,7 @@ titulo = __locals.titulo,
     ;  if (user) {
   const menus = {
     admin: [['/adm','Painel'],['/adm/agenda','Agenda'],['/adm/professores','Professores'],['/adm/responsaveis','Responsáveis'],['/adm/alunos','Alunos'],['/adm/relatorios','Relatórios'],['/adm/financeiro','Financeiro'],['/adm/cancelamentos','Cancelamentos'],['/adm/atrasos','Atrasos'],['/adm/reposicoes','Reposições'],['/adm/disponibilidades','Disponibilidades'],['/adm/atestados','Atestados'],['/adm/config','Configurações']],
-    professor: [['/professor/agenda','Agendamentos'],['/professor/relatorios','Relatórios'],['/professor/alunos','Meus alunos'],['/professor/disponibilidade','Disponibilidade'],['/professor/saldo','Saldo'],['/professor/contracheque','Contracheque'],['/professor/calendario','Avisos e agenda no celular'],['/professor/atestados','Atestados'],['/professor/perfil','Meu perfil']],
+    professor: [['/professor/agenda','Agendamentos'],['/professor/relatorios','Relatórios'],['/professor/alunos','Meus alunos'],['/professor/disponibilidade','Disponibilidade'],['/professor/saldo','Saldo e contracheque'],['/professor/calendario','Avisos e agenda no celular'],['/professor/atestados','Atestados'],['/professor/perfil','Meu perfil']],
     responsavel: [['/responsavel/cadastro','Cadastro do aluno'],['/responsavel/agenda','Agenda'],['/responsavel/relatorios','Relatórios'],['/responsavel/pagamentos','Pagamentos'],['/responsavel/extrato','Extrato do mês'],['/responsavel/atestados','Atestados'],['/responsavel/solicitacoes','Solicitações']],
     aluno: [['/aluno','Meus horários']],
   };
@@ -3012,7 +3309,9 @@ titulo = __locals.titulo,
     ;  if (typeof avisos !== 'undefined' && avisos.length) { 
     ; __append("\n<div class=\"avisos-fixos nao-imprimir\">\n  ")
     ;  for (const av of avisos) { 
-    ; __append("\n  <div class=\"aviso aviso-erro\" role=\"alert\">\n    <div><strong>⚠ ")
+    ; __append("\n  <div class=\"aviso ")
+    ; __append(escapeFn( av.aulas || av.fixa_id ? 'aviso-info' : 'aviso-erro' ))
+    ; __append("\" role=\"alert\">\n    <div><strong>⚠ ")
     ; __append(escapeFn( av.titulo ))
     ; __append("</strong><br>")
     ;  for (const linha of String(av.texto).split('\n')) { 
@@ -3021,11 +3320,19 @@ titulo = __locals.titulo,
     ;  } 
     ; __append("<small>Aviso de ")
     ; __append(escapeFn( U.fmtData(av.criado_em.slice(0,10)) ))
-    ; __append("</small></div>\n    <form method=\"post\" action=\"/avisos/")
+    ; __append("</small></div>\n    <div class=\"acoes\" style=\"flex-direction:column;align-items:stretch\">\n      <form method=\"post\" action=\"/avisos/")
     ; __append(escapeFn( av.id ))
     ; __append("/ciente\"><input type=\"hidden\" name=\"_csrf\" value=\"")
     ; __append(escapeFn( csrf ))
-    ; __append("\"><button class=\"btn btn-pri\">Ciente</button></form>\n  </div>\n  ")
+    ; __append("\"><button class=\"btn btn-pri\" style=\"width:100%\">Ciente</button></form>\n      ")
+    ;  if (user.role === 'professor' && (av.aulas || av.fixa_id)) { 
+    ; __append("\n      <details><summary class=\"btn btn-perigo\" style=\"width:100%\">Recusar aula</summary>\n        <form method=\"post\" action=\"/avisos/")
+    ; __append(escapeFn( av.id ))
+    ; __append("/recusar\" style=\"margin-top:6px;min-width:220px\" onsubmit=\"return confirm('Recusar esta aula? A coordenação será avisada na hora.')\">\n          <input type=\"hidden\" name=\"_csrf\" value=\"")
+    ; __append(escapeFn( csrf ))
+    ; __append("\"><input name=\"motivo\" placeholder=\"Motivo (opcional)\"><button class=\"btn btn-peq btn-perigo\" style=\"margin-top:6px\">Confirmar recusa</button></form></details>\n      ")
+    ;  } 
+    ; __append("\n    </div>\n  </div>\n  ")
     ;  } 
     ; __append("\n</div>\n")
     ;  } 
@@ -3384,9 +3691,9 @@ titul = __locals.titul,
   mostrarNom = __locals.mostrarNom,
   mostrarAula = __locals.mostrarAula;
     ; __append( include('../partials/topo', { titulo: 'Disponibilidade' }) )
-    ; __append("\n<h1>Minha disponibilidade</h1>\n<p class=\"dica\">Informe os dias e horários em que você pode dar aula. A coordenação usa isso para agendar.</p>\n<div class=\"dois\">\n  <form method=\"post\" action=\"/professor/disponibilidade\" class=\"cartao\">\n    <input type=\"hidden\" name=\"_csrf\" value=\"")
+    ; __append("\n<h1>Minha disponibilidade</h1>\n<div class=\"aviso aviso-info\">A coordenação só consegue marcar aula <strong>dentro dos seus horários disponíveis</strong>. Nos horários <strong>indisponíveis</strong>, nenhuma aula pode ser marcada. Revise sua disponibilidade toda segunda-feira.</div>\n<div class=\"dois\">\n  <form method=\"post\" action=\"/professor/disponibilidade\" class=\"cartao\">\n    <input type=\"hidden\" name=\"_csrf\" value=\"")
     ; __append(escapeFn( csrf ))
-    ; __append("\">\n    <h2 style=\"margin-top:0\">Adicionar horário</h2>\n    <fieldset><legend>Dias</legend><div class=\"opcoes\">\n      ")
+    ; __append("\">\n    <h2 style=\"margin-top:0\">Adicionar horário</h2>\n    <fieldset><legend>Este horário é</legend><div class=\"opcoes\">\n      <label><input type=\"radio\" name=\"tipo\" value=\"disponivel\" checked> <b style=\"color:var(--ok)\">Disponível</b></label>\n      <label><input type=\"radio\" name=\"tipo\" value=\"indisponivel\"> <b style=\"color:var(--vermelho)\">Indisponível</b></label>\n    </div></fieldset>\n    <fieldset><legend>Dias</legend><div class=\"opcoes\">\n      ")
     ;  [1,2,3,4,5,6,0].forEach(d => { 
     ; __append("<label><input type=\"checkbox\" name=\"dia_semana\" value=\"")
     ; __append(escapeFn( d ))
@@ -3394,18 +3701,29 @@ titul = __locals.titul,
     ; __append(escapeFn( U.DIAS[d] ))
     ; __append("</label>")
     ;  }) 
-    ; __append("\n    </div></fieldset>\n    <div class=\"linha\">\n      <label>Das<input type=\"time\" name=\"hora_inicio\" required></label>\n      <label>Até<input type=\"time\" name=\"hora_fim\" required></label>\n    </div>\n    <button class=\"btn btn-pri\">Adicionar</button>\n  </form>\n  <div class=\"cartao\">\n    <h2 style=\"margin-top:0\">Horários informados (toda semana)</h2>\n    ")
+    ; __append("\n    </div></fieldset>\n    <div class=\"linha\">\n      <label>Das<input type=\"time\" name=\"hora_inicio\" required></label>\n      <label>Até<input type=\"time\" name=\"hora_fim\" required></label>\n    </div>\n    <label id=\"campo-bairro\" style=\"display:none\">Bairro onde você vai estar nesse horário<input name=\"bairro\" placeholder=\"Ex.: Marco, Umarizal, Nazaré\"></label>\n    <button class=\"btn btn-pri\">Adicionar</button>\n  </form>\n  <div class=\"cartao\">\n    <h2 style=\"margin-top:0\">Horários informados (toda semana)</h2>\n    ")
     ;  if (!lista.length) { 
-    ; __append("<p class=\"vazio\">Nenhum horário informado.</p>")
+    ; __append("<p class=\"vazio\">Nenhum horário informado. Sem disponibilidade, a coordenação não consegue marcar aulas para você.</p>")
     ;  } else { 
     ; __append("\n    <table>\n      ")
-    ;  for (const d of lista) { 
+    ;  for (const d of lista) { const ind = d.tipo === 'indisponivel'; 
     ; __append("\n        <tr><td>")
     ; __append(escapeFn( U.DIAS[d.dia_semana] ))
     ; __append("</td><td>")
     ; __append(escapeFn( d.hora_inicio ))
     ; __append("–")
     ; __append(escapeFn( d.hora_fim ))
+    ; __append("</td>\n          <td>")
+    ;  if (ind) { 
+    ; __append("<b class=\"txt-indisp\">INDISPONÍVEL</b>")
+    ;  if (d.bairro) { 
+    ; __append("<br><small>Bairro: ")
+    ; __append(escapeFn( d.bairro ))
+    ; __append("</small>")
+    ;  } 
+    ;  } else { 
+    ; __append("<b style=\"color:var(--ok)\">Disponível</b>")
+    ;  } 
     ; __append("</td>\n          <td class=\"num\"><form method=\"post\" action=\"/professor/disponibilidade/")
     ; __append(escapeFn( d.id ))
     ; __append("/excluir\"><input type=\"hidden\" name=\"_csrf\" value=\"")
@@ -3416,7 +3734,7 @@ titul = __locals.titul,
     ;  } 
     ; __append("\n  </div>\n</div>\n<div class=\"cartao\" style=\"margin-top:16px\">\n  ")
     ; __append( include('../partials/livres', { dias, sem, navBase: '?', mostrarNome: false, mostrarAulas: true }) )
-    ; __append("\n</div>\n")
+    ; __append("\n</div>\n<script>\n  (function () {\n    const c = document.getElementById('campo-bairro'), i = c.querySelector('input');\n    const f = () => { const ind = document.querySelector('input[name=tipo]:checked').value === 'indisponivel'; c.style.display = ind ? '' : 'none'; i.required = ind; };\n    document.querySelectorAll('input[name=tipo]').forEach(r => r.addEventListener('change', f)); f();\n  })();\n</script>\n")
     ; __append( include('../partials/rodape') )
     ; __append("\n")
   return __output;
@@ -3448,8 +3766,7 @@ function encode_char(c) {
 titul = __locals.titul,
   aula = __locals.aula,
   U = __locals.U,
-  p = __locals.p,
-  csrf = __locals.csrf;
+  p = __locals.p;
     ; __append( include('../partials/topo', { titulo: 'Prazo encerrado' }) )
     ; __append("\n<h1>Prazo de entrega encerrado</h1>\n<div class=\"cartao\">\n  <p><strong>")
     ; __append(escapeFn( aula.aluno_nome ))
@@ -3465,26 +3782,9 @@ titul = __locals.titul,
     ; __append(escapeFn( aula.hora_fim ))
     ; __append("</p>\n  <div class=\"aviso aviso-erro\">O relatório desta aula deveria ter sido entregue até <strong>")
     ; __append(escapeFn( p.texto ))
-    ; __append("</strong>.\n    Os relatórios da semana fecham no sábado às 14h (ou às 21h para quem tem aula no sábado).</div>\n  ")
-    ;  if (!p.liberacao) { 
-    ; __append("\n    <p>Para entregar agora, peça liberação à coordenação dizendo o motivo. <strong>O atraso fica registrado</strong> no seu painel e no da coordenação.</p>\n    <form method=\"post\" action=\"/professor/liberacoes\">\n      <input type=\"hidden\" name=\"_csrf\" value=\"")
-    ; __append(escapeFn( csrf ))
-    ; __append("\"><input type=\"hidden\" name=\"aula_id\" value=\"")
-    ; __append(escapeFn( aula.id ))
-    ; __append("\">\n      <label>Solicito entregar o relatório após o horário pelo seguinte motivo:<textarea name=\"motivo\" rows=\"3\" required></textarea></label>\n      <button class=\"btn btn-pri\">Enviar pedido à coordenação</button>\n    </form>\n  ")
-    ;  } else if (p.liberacao.situacao === 'pendente') { 
-    ; __append("\n    <div class=\"aviso aviso-info\">Seu pedido foi enviado em ")
-    ; __append(escapeFn( U.fmtData(p.liberacao.criado_em.slice(0,10)) ))
-    ; __append(" e está esperando a resposta da coordenação.</div>\n  ")
-    ;  } else { 
-    ; __append("\n    <div class=\"aviso aviso-erro\">A coordenação <strong>não liberou</strong> a entrega deste relatório.")
-    ;  if (p.liberacao.resposta) { 
-    ; __append(" Resposta: ")
-    ; __append(escapeFn( p.liberacao.resposta ))
-    ;  } 
-    ; __append("</div>\n  ")
-    ;  } 
-    ; __append("\n  <p><a class=\"btn\" href=\"/professor/relatorios\">Voltar</a></p>\n</div>\n")
+    ; __append("</strong>.\n    Os relatórios da semana fecham no sábado às 14h (ou às 21h para quem tem aula no sábado).</div>\n  <div class=\"aviso aviso-info\">O relatório em atraso é <strong>liberado automaticamente em ")
+    ; __append(escapeFn( p.liberaTexto ))
+    ; __append("</strong> (segunda-feira às 10h). Você recebe um aviso quando liberar.<br>\n    Como foi entregue com atraso, o valor desta aula fica <strong>retido</strong> e é pago no dia 10 do mês seguinte.</div>\n  <p><a class=\"btn\" href=\"/professor/relatorios\">Voltar</a></p>\n</div>\n")
     ; __append( include('../partials/rodape') )
     ; __append("\n")
   return __output;
@@ -3561,13 +3861,9 @@ function encode_char(c) {
 titul = __locals.titul,
   pendentes = __locals.pendentes,
   U = __locals.U,
-  lista = __locals.lista,
-  atrasos = __locals.atrasos,
-  pendent = __locals.pendent,
-  aprovad = __locals.aprovad,
-  negad = __locals.negad;
+  lista = __locals.lista;
     ; __append( include('../partials/topo', { titulo: 'Relatórios' }) )
-    ; __append("\n<div class=\"cab\"><h1>Meus relatórios</h1><a class=\"btn btn-pri\" href=\"/professor/relatorios/novo\">+ Novo relatório</a></div>\n<div class=\"aviso aviso-info\"><strong>Prazo:</strong> os relatórios da semana fecham no <strong>sábado às 14h</strong>. Quem tem aula no sábado pode entregar até <strong>sábado às 21h</strong>. Depois disso, é preciso pedir liberação à coordenação, e o atraso fica registrado.</div>\n")
+    ; __append("\n<div class=\"cab\"><h1>Meus relatórios</h1><a class=\"btn btn-pri\" href=\"/professor/relatorios/novo\">+ Novo relatório</a></div>\n<div class=\"aviso aviso-info\"><strong>Prazo:</strong> os relatórios da semana fecham no <strong>sábado às 14h</strong>. Quem tem aula no sábado pode entregar até <strong>sábado às 21h</strong>. Relatório não entregue no prazo é liberado sozinho na <strong>segunda-feira seguinte às 10h</strong>. O atraso fica registrado e o valor dessa aula fica <strong>retido</strong>: ele entra no seu saldo no <strong>dia 10 do mês seguinte</strong>.</div>\n")
     ;  if (pendentes.length) { 
     ; __append("\n<div class=\"cartao\">\n  <h2 style=\"margin-top:0\">Aulas esperando relatório</h2>\n  <div class=\"tabela-wrap\"><table>\n    <tr><th>Aula</th><th>Aluno</th><th>Entregar até</th><th></th></tr>\n    ")
     ;  for (const a of pendentes) { const p = a.prazoInfo; 
@@ -3609,13 +3905,9 @@ titul = __locals.titul,
     ; __append("\">")
     ; __append(escapeFn( a.grupo ? 'Escrever relatório da semana' : 'Escrever relatório' ))
     ; __append("</a>\n          ")
-    ;  } else if (!p.liberacao) { 
-    ; __append("<a class=\"btn btn-peq\" href=\"/professor/relatorios/novo?aula=")
-    ; __append(escapeFn( a.id ))
-    ; __append("\">Pedir liberação</a>\n          ")
     ;  } else { 
-    ; __append("<small>")
-    ; __append(escapeFn( p.liberacao.situacao === 'pendente' ? 'Pedido aguardando a coordenação' : 'Entrega não liberada' ))
+    ; __append("<small>Relatório em atraso: libera ")
+    ; __append(escapeFn( p.liberaTexto ))
     ; __append("</small>")
     ;  } 
     ; __append("</td></tr>\n    ")
@@ -3647,7 +3939,7 @@ titul = __locals.titul,
     ; __append(escapeFn( r.reposicao_situacao === 'negada' ? 'Devolvido: corrigir' : 'Rascunho' ))
     ; __append("</span>")
     ;  } else if (r.situacao === 'aguardando') { 
-    ; __append("<span class=\"tag tag-aberto\">Aguardando a coordenação aprovar a reposição</span>")
+    ; __append("<span class=\"tag tag-aberto\">Aguardando a coordenação aprovar o adicional de tempo</span>")
     ;  } else { 
     ; __append("<span class=\"tag tag-pago\">Enviado</span>")
     ;  if (r.atrasado) { 
@@ -3674,31 +3966,25 @@ titul = __locals.titul,
     ;  } 
     ; __append("\n</table></div>\n")
     ;  } 
-    ; __append("\n</div>\n<div class=\"cartao\">\n  <h2 style=\"margin-top:0\">Entregas fora do prazo: ")
-    ; __append(escapeFn( new Set(atrasos.map(x => x.aula_id)).size ))
+    ; __append("\n</div>\n")
+    ;  const atrasados = lista.filter(r => r.atrasado); 
+    ; __append("\n<div class=\"cartao\">\n  <h2 style=\"margin-top:0\">Entregas fora do prazo: ")
+    ; __append(escapeFn( atrasados.length ))
     ; __append("</h2>\n  ")
-    ;  if (!atrasos.length) { 
+    ;  if (!atrasados.length) { 
     ; __append("<p class=\"vazio\">Nenhum atraso registrado. Parabéns!</p>")
     ;  } else { 
-    ; __append("\n  <div class=\"tabela-wrap\"><table>\n    <tr><th>Aula</th><th>Aluno</th><th>Prazo era</th><th>Motivo</th><th>Coordenação</th></tr>\n    ")
-    ;  for (const x of atrasos) { 
+    ; __append("\n  <div class=\"tabela-wrap\"><table>\n    <tr><th>Aula</th><th>Aluno</th><th>Entregue em</th><th>Valor retido</th></tr>\n    ")
+    ;  for (const x of atrasados) { 
     ; __append("\n      <tr><td>")
     ; __append(escapeFn( U.fmtData(x.data) ))
-    ; __append(" ")
-    ; __append(escapeFn( x.hora_inicio ))
+    ; __append(escapeFn( x.semanal ? ' (semana)' : ' ' + x.hora_inicio ))
     ; __append("</td><td>")
     ; __append(escapeFn( x.aluno_nome ))
     ; __append("</td><td>")
-    ; __append(escapeFn( x.prazo ))
-    ; __append("</td><td>")
-    ; __append(escapeFn( x.motivo ))
+    ; __append(escapeFn( x.enviado_em ? U.fmtData(x.enviado_em.slice(0,10)) : '' ))
     ; __append("</td>\n        <td>")
-    ; __append(escapeFn( { pendente: 'Aguardando', aprovada: 'Liberou', negada: 'Não liberou' }[x.situacao] ))
-    ;  if (x.resposta) { 
-    ; __append("<br><small>")
-    ; __append(escapeFn( x.resposta ))
-    ; __append("</small>")
-    ;  } 
+    ; __append(escapeFn( x.liberado_em ? 'Saldo liberado em ' + U.fmtData(x.liberado_em) : '' ))
     ; __append("</td></tr>\n    ")
     ;  } 
     ; __append("\n  </table></div>\n  ")
@@ -3745,7 +4031,7 @@ titul = __locals.titul,
     ; __append(escapeFn( U.fmtMoeda(geral.a_receber) ))
     ; __append("</b><span>A receber (todos os meses)</span></div>\n  <div class=\"kpi\"><b>")
     ; __append(escapeFn( U.fmtMoeda(geral.recebido) ))
-    ; __append("</b><span>Já recebido</span></div>\n</div>\n<div class=\"cartao\">\n  <div class=\"cab\"><h2 style=\"margin:0\">Aulas do mês</h2>\n    <div class=\"acoes\"><a class=\"btn btn-peq\" href=\"/professor/contracheque?mes=")
+    ; __append("</b><span>Já recebido</span></div>\n</div>\n<div class=\"cartao\">\n  <div class=\"cab\"><h2 style=\"margin:0\">Aulas do mês</h2>\n    <div class=\"acoes\"><a class=\"btn btn-peq btn-pri\" href=\"/professor/contracheque?mes=")
     ; __append(escapeFn( mes ))
     ; __append("\">Contracheque do mês</a>\n    <div class=\"nav-per\"><a href=\"?mes=")
     ; __append(escapeFn( ant ))
@@ -3776,11 +4062,19 @@ titul = __locals.titul,
     ; __append(escapeFn( U.fmtMoeda(x.valor_hora_professor) ))
     ; __append("</td><td class=\"num\">")
     ; __append(escapeFn( U.fmtMoeda(x.valor_professor) ))
-    ; __append("</td>\n        <td><span class=\"tag ")
+    ; __append("</td>\n        <td>")
+    ;  if (x.retido && !x.pago_professor) { 
+    ; __append("<span class=\"tag tag-aberto\">Valor retido</span><br><small>Saldo liberado em ")
+    ; __append(escapeFn( U.fmtData(x.liberado_em) ))
+    ; __append("</small>\n          ")
+    ;  } else { 
+    ; __append("<span class=\"tag ")
     ; __append(escapeFn( x.pago_professor ? 'tag-pago' : 'tag-aberto' ))
     ; __append("\">")
     ; __append(escapeFn( x.pago_professor ? 'Recebido' : 'A receber' ))
-    ; __append("</span></td></tr>\n    ")
+    ; __append("</span>")
+    ;  } 
+    ; __append("</td></tr>\n    ")
     ;  } 
     ; __append("\n    <tfoot><tr><td colspan=\"3\">Total do mês</td><td class=\"num\">")
     ; __append(escapeFn( U.fmtCH(lista.reduce((s,x)=>s+x.ch_minutos,0)) ))
@@ -3916,19 +4210,45 @@ titul = __locals.titul,
     ; __append(escapeFn( rel.disciplina || '' ))
     ; __append("\" readonly></label>\n    ")
     ;  } 
-    ; __append("\n  </div>\n  <div class=\"linha\">\n    <label>Data<input type=\"date\" name=\"data\" value=\"")
+    ; __append("\n  </div>\n  ")
+    ;  const comRep = !admin && !!String(rel.reposicao || '').trim(); 
+    ; __append("\n  ")
+    ;  if (rel.remarcacao) { 
+    ; __append("<div class=\"aviso aviso-info\"><strong>Remarcação registrada pela coordenação:</strong> ")
+    ; __append(escapeFn( rel.remarcacao ))
+    ; __append(" (aparece no relatório)</div>")
+    ;  } 
+    ; __append("\n  <div class=\"linha\">\n    <label>Data<input type=\"date\" name=\"data\" value=\"")
     ; __append(escapeFn( rel.data || '' ))
     ; __append("\" ")
     ; __append(escapeFn( admin ? 'required' : 'readonly' ))
     ; __append("></label>\n    <label>Início<input type=\"time\" name=\"hora_inicio\" id=\"hi\" value=\"")
     ; __append(escapeFn( rel.hora_inicio || '' ))
-    ; __append("\" required></label>\n    <label>Fim<input type=\"time\" name=\"hora_fim\" id=\"hf\" value=\"")
+    ; __append("\" required ")
+    ; __append(escapeFn( !admin && !comRep ? 'readonly' : '' ))
+    ; __append(" data-agenda=\"")
+    ; __append(escapeFn( rel.agenda_ini || rel.hora_inicio || '' ))
+    ; __append("\"></label>\n    <label>Fim<input type=\"time\" name=\"hora_fim\" id=\"hf\" value=\"")
     ; __append(escapeFn( rel.hora_fim || '' ))
-    ; __append("\" required></label>\n    <label>CH (carga horária)<input id=\"ch\" readonly value=\"")
+    ; __append("\" required ")
+    ; __append(escapeFn( !admin && !comRep ? 'readonly' : '' ))
+    ; __append(" data-agenda=\"")
+    ; __append(escapeFn( rel.agenda_fim || rel.hora_fim || '' ))
+    ; __append("\"></label>\n    <label>CH (carga horária)<input id=\"ch\" readonly value=\"")
     ; __append(escapeFn( rel.ch_minutos ? U.fmtCH(rel.ch_minutos) : '' ))
     ; __append("\"></label>\n    <label>Cabeçalho (aulas do mês)<input name=\"aulas_label\" value=\"")
     ; __append(escapeFn( rel.aulas_label || '' ))
     ; __append("\" placeholder=\"Ex.: Aulas 01 e 02 do mês 11\"></label>\n  </div>\n  ")
+    ;  if (!admin) { 
+    ; __append("\n  <label class=\"check\" style=\"display:flex;gap:8px;align-items:center;font-weight:600\"><input type=\"checkbox\" name=\"reposicao_on\" value=\"1\" id=\"rep-on\" style=\"width:auto\" ")
+    ; __append(escapeFn( comRep ? 'checked' : '' ))
+    ; __append(">\n    Houve adicional de tempo nesta aula (a coordenação aprova a nova CH)</label>\n  <label id=\"rep-box\" style=\"")
+    ; __append(escapeFn( comRep ? '' : 'display:none' ))
+    ; __append("\">Explique o adicional de tempo<textarea name=\"reposicao\" rows=\"2\" placeholder=\"Ex.: a aula durou 30 minutos a mais para terminar a revisão da prova.\">")
+    ; __append(escapeFn( rel.reposicao || '' ))
+    ; __append("</textarea></label>\n  ")
+    ;  } 
+    ; __append("\n  ")
     ;  if (rel.tipo !== 'falta') { 
     ; __append("\n  <label>Assunto da aula<input name=\"assunto\" value=\"")
     ; __append(escapeFn( rel.assunto || '' ))
@@ -3948,7 +4268,7 @@ titul = __locals.titul,
     ;  } else { 
     ; __append("\n    <p class=\"dica\">Os valores da aula são definidos pela coordenação. No próximo passo você revisa o relatório antes de enviar.</p>\n    <button class=\"btn btn-pri\">Revisar antes de enviar</button>\n  ")
     ;  } 
-    ; __append("\n</form>\n<script>\n  const sel = document.getElementById('vinculo'), disc = document.getElementById('disciplina');\n  if (sel) sel.addEventListener('change', () => { const o = sel.selectedOptions[0]; if (o && o.dataset.disciplina) disc.value = o.dataset.disciplina; });\n  const hi = document.getElementById('hi'), hf = document.getElementById('hf'), ch = document.getElementById('ch');\n  function calc() {\n    if (!hi.value || !hf.value) return;\n    const m = (hf.value.split(':')[0]*60 + +hf.value.split(':')[1]) - (hi.value.split(':')[0]*60 + +hi.value.split(':')[1]);\n    if (m <= 0) { ch.value = 'confira o horário'; return; }\n    const h = Math.floor(m/60), r = m % 60;\n    ch.value = (h ? h + 'h' : '') + (r ? String(r).padStart(h ? 2 : 1, '0') + (h ? '' : 'min') : '');\n  }\n  hi.addEventListener('input', calc); hf.addEventListener('input', calc); calc();\n</script>\n")
+    ; __append("\n</form>\n<script>\n  const sel = document.getElementById('vinculo'), disc = document.getElementById('disciplina');\n  if (sel) sel.addEventListener('change', () => { const o = sel.selectedOptions[0]; if (o && o.dataset.disciplina) disc.value = o.dataset.disciplina; });\n  const hi = document.getElementById('hi'), hf = document.getElementById('hf'), ch = document.getElementById('ch');\n  function calc() {\n    if (!hi.value || !hf.value) return;\n    const m = (hf.value.split(':')[0]*60 + +hf.value.split(':')[1]) - (hi.value.split(':')[0]*60 + +hi.value.split(':')[1]);\n    if (m <= 0) { ch.value = 'confira o horário'; return; }\n    const h = Math.floor(m/60), r = m % 60;\n    ch.value = (h ? h + 'h' : '') + (r ? String(r).padStart(h ? 2 : 1, '0') + (h ? '' : 'min') : '');\n  }\n  hi.addEventListener('input', calc); hf.addEventListener('input', calc); calc();\n  const rep = document.getElementById('rep-on');\n  if (rep) rep.addEventListener('change', () => {\n    document.getElementById('rep-box').style.display = rep.checked ? '' : 'none';\n    for (const el of [hi, hf]) { el.readOnly = !rep.checked; if (!rep.checked) el.value = el.dataset.agenda; }\n    calc();\n  });\n</script>\n")
     ;  } 
     ; __append("\n")
     ; __append( include('partials/rodape') )
@@ -3993,7 +4313,8 @@ titul = __locals.titul,
   csrf = __locals.csrf,
   aulaId = __locals.aulaId,
   admin = __locals.admin,
-  professorNome = __locals.professorNome;
+  professorNome = __locals.professorNome,
+  i = __locals.i;
     ; __append( include('partials/topo', { titulo: 'Relatório semanal' }) )
     ; __append("\n")
     ;  const comRep = !!String(rel.reposicao || '').trim();
@@ -4042,9 +4363,11 @@ titul = __locals.titul,
     ; __append(escapeFn( rel.aluno_nome || '' ))
     ; __append("\" readonly></label>\n    <label>Disciplina<input value=\"")
     ; __append(escapeFn( rel.disciplina || '' ))
-    ; __append("\" readonly></label>\n    <label>Cabeçalho (aulas do mês)<input name=\"aulas_label\" value=\"")
+    ; __append("\" readonly></label>\n    <label>Contagem (aulas do mês)<input name=\"aulas_label\" value=\"")
     ; __append(escapeFn( rel.aulas_label || '' ))
-    ; __append("\" placeholder=\"Ex.: Aulas 04 a 06 do mês 12\"></label>\n  </div>\n\n  <h2>Aulas da semana na agenda</h2>\n  ")
+    ; __append("\" ")
+    ; __append(escapeFn( admin ? '' : 'readonly title="Calculada pelo site"' ))
+    ; __append("></label>\n  </div>\n\n  <h2>Aulas da semana na agenda</h2>\n  ")
     ;  if (!agendadas.length) { 
     ; __append("<p class=\"vazio\">Nenhuma aula da agenda ligada a este relatório.</p>")
     ;  } else { 
@@ -4058,19 +4381,41 @@ titul = __locals.titul,
     ; __append(escapeFn( U.fmtCH(chAgenda) ))
     ; __append("</strong></p>\n  ")
     ;  } 
+    ; __append("\n  ")
+    ;  const remarc = rel.remarcacao || agenda.map(a => U.textoRemarcacao(a)).filter(Boolean).join(' '); 
+    ; __append("\n  ")
+    ;  if (remarc) { 
+    ; __append("<div class=\"aviso aviso-info\"><strong>Remarcação registrada pela coordenação:</strong> ")
+    ; __append(escapeFn( remarc ))
+    ; __append(" (aparece no relatório)</div>")
+    ;  } 
     ; __append("\n\n  ")
     ;  if (!admin) { 
     ; __append("\n  <label class=\"check\" style=\"display:flex;gap:8px;align-items:center;font-weight:600;margin-top:10px\">\n    <input type=\"checkbox\" name=\"reposicao_on\" value=\"1\" id=\"rep-on\" style=\"width:auto\" ")
     ; __append(escapeFn( comRep ? 'checked' : '' ))
-    ; __append(">\n    Houve reposição ou mudança de horário nesta semana (pedir à coordenação para registrar)</label>\n  ")
+    ; __append(">\n    Houve adicional de tempo (reposição de tempo): pedir à coordenação para aprovar a CH</label>\n  <div id=\"rep-box\" class=\"cartao\" style=\"background:#fffaf0;")
+    ; __append(escapeFn( comRep ? '' : 'display:none' ))
+    ; __append("\">\n    <p class=\"dica\" style=\"margin-top:0\">As datas são as da agenda (remarcações já vêm registradas pela coordenação). Ajuste só o horário da aula que teve tempo a mais. A coordenação confere e aprova.</p>\n    <div class=\"tabela-wrap\"><table>\n      <tr><th>Aula</th><th>Início</th><th>Fim</th></tr>\n      ")
+    ;  agendadas.forEach((x, i) => { const it = itens[i] || x; 
+    ; __append("\n        <tr><td>")
+    ; __append(escapeFn( U.diaSemana(x.data) ))
+    ; __append(" ")
+    ; __append(escapeFn( U.fmtData(x.data).slice(0,5) ))
+    ; __append("<br><small>Agenda: ")
+    ; __append(escapeFn( U.fmtHora(x.ini) ))
+    ; __append(" às ")
+    ; __append(escapeFn( U.fmtHora(x.fim) ))
+    ; __append("</small></td>\n          <td><input type=\"time\" name=\"r_ini\" value=\"")
+    ; __append(escapeFn( it.ini ))
+    ; __append("\"></td><td><input type=\"time\" name=\"r_fim\" value=\"")
+    ; __append(escapeFn( it.fim ))
+    ; __append("\"></td></tr>\n      ")
+    ;  }) 
+    ; __append("\n    </table></div>\n    <label>Explique o adicional de tempo<textarea name=\"reposicao\" rows=\"3\" placeholder=\"Ex.: a aula de quarta durou 30 minutos a mais para terminar a revisão da prova.\">")
+    ; __append(escapeFn( rel.reposicao || '' ))
+    ; __append("</textarea></label>\n    <p class=\"dica\">Esse texto aparece no relatório, para os pais e a coordenação.</p>\n  </div>\n  ")
     ;  } else { 
-    ; __append("<input type=\"hidden\" name=\"reposicao_on\" value=\"1\">")
-    ;  } 
-    ; __append("\n  <div id=\"rep-box\" class=\"cartao\" style=\"background:#fffaf0;")
-    ; __append(escapeFn( admin || comRep ? '' : 'display:none' ))
-    ; __append("\">\n    <p class=\"dica\" style=\"margin-top:0\">")
-    ; __append(escapeFn( admin ? 'Aulas que valem para este relatório (a CH e o valor são calculados por elas).' : 'Escreva as aulas que você realmente deu nesta semana (data, início e fim). Ex.: o aluno tinha 3 aulas de 1h, faltou em uma, e você repôs com 2 aulas de 1h30. A coordenação confere e aprova.' ))
-    ; __append("</p>\n    <div class=\"tabela-wrap\"><table>\n      <tr><th>Data</th><th>Início</th><th>Fim</th></tr>\n      ")
+    ; __append("\n  <input type=\"hidden\" name=\"reposicao_on\" value=\"1\">\n  <div class=\"cartao\" style=\"background:#fffaf0\">\n    <p class=\"dica\" style=\"margin-top:0\">Aulas que valem para este relatório (a CH e o valor são calculados por elas).</p>\n    <div class=\"tabela-wrap\"><table>\n      <tr><th>Data</th><th>Início</th><th>Fim</th></tr>\n      ")
     ;  for (const x of linhas) { 
     ; __append("\n        <tr><td><input type=\"date\" name=\"r_data\" value=\"")
     ; __append(escapeFn( x.data ))
@@ -4081,16 +4426,14 @@ titul = __locals.titul,
     ; __append("\"></td></tr>\n      ")
     ;  } 
     ; __append("\n    </table></div>\n    ")
-    ;  if (!admin) { 
-    ; __append("\n    <label>O que mudou e por quê?<textarea name=\"reposicao\" rows=\"3\" placeholder=\"Ex.: O aluno faltou na quarta (03/12). A reposição foi feita na quinta e na sexta, com aulas de 1h30.\">")
-    ; __append(escapeFn( rel.reposicao || '' ))
-    ; __append("</textarea></label>\n    <p class=\"dica\">Esse texto aparece no relatório, para os pais e a coordenação.</p>\n    ")
-    ;  } else if (rel.reposicao) { 
-    ; __append("\n    <label>Reposição (texto do professor, aparece no relatório)<textarea name=\"reposicao\" rows=\"3\">")
+    ;  if (rel.reposicao) { 
+    ; __append("\n    <label>Adicional de tempo (texto do professor, aparece no relatório)<textarea name=\"reposicao\" rows=\"3\">")
     ; __append(escapeFn( rel.reposicao ))
     ; __append("</textarea></label>\n    ")
     ;  } 
-    ; __append("\n  </div>\n\n  ")
+    ; __append("\n  </div>\n  ")
+    ;  } 
+    ; __append("\n\n  ")
     ;  if (rel.tipo !== 'falta') { 
     ; __append("\n  <label>Assunto das aulas<input name=\"assunto\" value=\"")
     ; __append(escapeFn( rel.assunto || '' ))
@@ -4167,6 +4510,7 @@ titul = __locals.titul,
   reposica = __locals.reposica,
   repTx = __locals.repTx,
   reposicao_titul = __locals.reposicao_titul,
+  remarcaca = __locals.remarcaca,
   g = __locals.g,
   baixar = __locals.baixar;
     ; __append( include('partials/topo', { titulo: 'Relatório de aula' }) )
@@ -4176,14 +4520,14 @@ titul = __locals.titul,
    const listaS = U.textoItens(itensS);
    const dataTxt = r.semanal && itensS.length > 1 ? U.fmtData(itensS[0].data).slice(0, 5) + ' a ' + U.fmtData(itensS[itensS.length - 1].data) : U.fmtData(r.data);
    const repTxt = String(r.reposicao || '').trim();
-   const repSit = { pendente: ' (aguardando aprovação da coordenação)', aprovada: ' (aprovada pela coordenação)', negada: ' (devolvida pela coordenação)' }[r.reposicao_situacao] || ''; 
+   const repSit = { pendente: ' (aguardando aprovação da coordenação)', aprovada: ' (aprovado pela coordenação)', negada: ' (devolvido pela coordenação)' }[r.reposicao_situacao] || ''; 
     ; __append("\n<div class=\"cab nao-imprimir\">\n  <h1>")
     ; __append(escapeFn( r.semanal ? 'Relatório semanal' : 'Relatório de aula' ))
     ;  if (rascunho) { 
     ; __append(" <span class=\"tag tag-aberto\">Rascunho – ainda não enviado</span>")
     ;  } 
     ;  if (r.situacao === 'aguardando') { 
-    ; __append(" <span class=\"tag tag-aberto\">Aguardando a coordenação aprovar a reposição</span>")
+    ; __append(" <span class=\"tag tag-aberto\">Aguardando a coordenação aprovar o adicional de tempo</span>")
     ;  } 
     ; __append("</h1>\n  <div class=\"acoes\">\n    <button type=\"button\" class=\"btn ")
     ; __append(escapeFn( rascunho ? '' : 'btn-pri' ))
@@ -4199,7 +4543,7 @@ titul = __locals.titul,
     ; __append(escapeFn( r.semanal ? 'um único relatório para as aulas da semana' : 'cada aula tem um único relatório' ))
     ; __append(").</p>\n  ")
     ;  if (repTxt) { 
-    ; __append("<p class=\"aviso aviso-info\">Você informou reposição/mudança de horário. Depois de enviado, o relatório vai para a coordenação aprovar.</p>")
+    ; __append("<p class=\"aviso aviso-info\">Você informou adicional de tempo. Depois de enviado, o relatório vai para a coordenação aprovar a CH.</p>")
     ;  } 
     ; __append("\n  <div class=\"acoes\">\n    <a class=\"btn\" href=\"/professor/relatorios/")
     ; __append(escapeFn( r.id ))
@@ -4248,8 +4592,14 @@ titul = __locals.titul,
     ; __append(" – ")
     ; __append(escapeFn( String(r.disciplina).toUpperCase() ))
     ; __append("</div>\n  <div class=\"f-corpo\">\n    ")
+    ;  if (r.remarcacao) { 
+    ; __append("<p><b>Remarcação:</b> ")
+    ; __append(escapeFn( r.remarcacao ))
+    ; __append("</p>")
+    ;  } 
+    ; __append("\n    ")
     ;  if (repTxt) { 
-    ; __append("<p><b>Reposição / mudança de horário")
+    ; __append("<p><b>Adicional de tempo (reposição)")
     ; __append(escapeFn( repSit ))
     ; __append(":</b> ")
     ; __append(escapeFn( repTxt ))
@@ -4265,7 +4615,7 @@ titul = __locals.titul,
     ; __append(escapeFn( r.desempenho ))
     ; __append("</p>\n  </div>\n</div>\n<p class=\"dica nao-imprimir\" style=\"text-align:center\">Textos longos continuam em uma segunda página no PDF.</p>\n")
     ;  const dadosPDF = { id: r.id, aulas_label: r.aulas_label, professor_nome: r.professor_nome, aluno_nome: r.aluno_nome, disciplina: r.disciplina, data: r.data, hora_inicio: r.hora_inicio, hora_fim: r.hora_fim, ch_minutos: r.ch_minutos, assunto: r.assunto, desenvolvimento: r.desenvolvimento, desempenho: r.desempenho,
-     semanal: !!r.semanal, data_txt: dataTxt, aulas_txt: listaS.join(' · '), reposicao: repTxt ? repTxt : null, reposicao_titulo: 'Reposição / mudança de horário' + repSit }; 
+     semanal: !!r.semanal, data_txt: dataTxt, aulas_txt: listaS.join(' · '), reposicao: repTxt ? repTxt : null, reposicao_titulo: 'Adicional de tempo (reposição)' + repSit, remarcacao: r.remarcacao || null }; 
     ; __append("\n<script type=\"application/json\" id=\"dados-relatorio\">")
     ; __append( JSON.stringify(dadosPDF).replace(/</g, '\\u003c') )
     ; __append("</script>\n<script type=\"module\" src=\"/js/relatorio-pdf.js\"></script>\n<script type=\"module\">\n  (function () {\n    const r = JSON.parse(document.getElementById('dados-relatorio').textContent);\n    const gerar = (baixar, btn) => {\n      const txt = btn.textContent; btn.disabled = true; btn.textContent = 'Gerando…';\n      LispectorPDF.relatorioPDF(r, baixar).catch(e => { console.error(e); alert('Não foi possível gerar o PDF.'); })\n        .finally(() => { btn.disabled = false; btn.textContent = txt; });\n    };\n    const b = document.getElementById('btn-baixar'), a = document.getElementById('btn-abrir');\n    b.addEventListener('click', () => gerar(true, b));\n    a.addEventListener('click', () => gerar(false, a));\n    ")
@@ -4302,23 +4652,17 @@ function encode_char(c) {
   function __append(s) { if (s !== undefined && s !== null) __output += s }
   var __locals = (locals || {}),
 titul = __locals.titul,
-  aula = __locals.aula,
-  aulasSemana = __locals.aulasSemana,
-  sem = __locals.sem,
+  per = __locals.per,
+  aulas = __locals.aulas,
   subtitul = __locals.subtitul,
   filhos = __locals.filhos,
   f = __locals.f,
   mostr = __locals.mostr,
-  navBas = __locals.navBas,
-  per = __locals.per,
-  aulas = __locals.aulas,
   U = __locals.U;
     ; __append( include('../partials/topo', { titulo: 'Agenda' }) )
     ; __append("\n<h1>Agenda de aulas</h1>\n<div class=\"aviso aviso-info\"><strong>Regra de cancelamento:</strong> aulas à tarde podem ser canceladas sem custo até as 12h (meio-dia) do dia da aula. Aulas pela manhã, até o dia anterior.\n  Depois desse prazo, a aula cancelada <strong>é cobrada como aula dada</strong>, a não ser que você envie <strong>atestado médico</strong>: com atestado, a aula é remarcada e não é cobrada.</div>\n")
-    ; __append( include('../partials/planilha', { aulas: aulasSemana, sem, titulo: 'Agenda semanal', subtitulo: filhos.map(f => f.nome).join(', '), mostra: 'ambos', navBase: '?modo=' + per.modo + '&' }) )
-    ; __append("\n<h2>Aulas por dia</h2>\n")
-    ; __append( include('../partials/periodo', { per }) )
-    ; __append("\n<div class=\"cartao\">\n")
+    ; __append( include('../partials/agenda-periodo', { per, aulas, titulo: per.modo === 'mes' ? 'Agenda do mês' : 'Agenda semanal', subtitulo: filhos.map(f => f.nome).join(', '), mostra: 'ambos' }) )
+    ; __append("\n<h2>Aulas por dia</h2>\n<div class=\"cartao\">\n")
     ;  if (!aulas.length) { 
     ; __append("<p class=\"vazio\">Nenhuma aula neste período.</p>")
     ;  } else { 
@@ -4622,6 +4966,8 @@ titul = __locals.titul,
     ; __append(escapeFn( x.disciplina ))
     ;  if (x.tipo === 'falta') { 
     ; __append("<br><small>Cancelada fora do prazo, sem atestado</small>")
+    ;  } else if (x.tipo === 'atraso') { 
+    ; __append("<br><small>Aula dada</small>")
     ;  } 
     ; __append("</td><td>")
     ; __append(escapeFn( x.hora_inicio ))

@@ -12,8 +12,21 @@
   <% if (!vinculos.length) { %><p class="aviso aviso-info" style="margin-top:12px">Primeiro vincule um professor a um aluno (na ficha do aluno).</p><% } else { %>
   <form method="post" action="/adm/aulas" style="margin-top:12px">
     <input type="hidden" name="_csrf" value="<%= csrf %>">
-    <label>Aluno – professor – disciplina<select name="vinculo_id" required><option value="">Escolha…</option>
-      <% for (const v of vinculos) { %><option value="<%= v.id %>"><%= v.aluno_nome %> – <%= v.professor_nome %> – <%= v.disciplina %></option><% } %></select></label>
+    <label>Aluno – professor – disciplina<select name="vinculo_id" id="vinc" required><option value="">Escolha…</option>
+      <option value="avulsa">➕ AULA AVULSA (escolher aluno e professor só para esta aula)</option>
+      <% for (const v of vinculos) { %><option value="<%= v.id %>"><%= v.aluno_nome %> – <%= v.professor_nome %> – <%= v.disciplina %><%= v.avulsa ? ' (avulsa)' : '' %></option><% } %></select></label>
+    <div id="caixa-avulsa" class="cartao" style="background:#fffaf0;display:none">
+      <p class="dica" style="margin-top:0">Aula avulsa: o professor fica com o aluno só para esta aula. Depois que ele entregar o relatório, o aluno sai da lista dele.</p>
+      <div class="linha">
+        <label>Aluno<select name="av_aluno_id"><option value="">Escolha…</option><% for (const a of alunos) { %><option value="<%= a.id %>"><%= a.nome %></option><% } %></select></label>
+        <label>Professor<select name="av_professor_id"><option value="">Escolha…</option><% for (const p of professores) { %><option value="<%= p.id %>"><%= p.nome_completo %></option><% } %></select></label>
+        <label>Disciplina<input name="av_disciplina"></label>
+      </div>
+      <div class="linha">
+        <label>Responsável paga (R$/h)<input name="av_valor_responsavel" inputmode="decimal"></label>
+        <label>Professor recebe (R$/h)<input name="av_valor_professor" inputmode="decimal"></label>
+      </div>
+    </div>
     <div class="linha">
       <label>Data<input type="date" name="data" value="<%= per.ref %>" required></label>
       <label>Início<input type="time" name="hora_inicio" required></label>
@@ -24,8 +37,16 @@
     <label>Observação<input name="observacao"></label>
     <label class="check" style="display:flex;gap:8px;align-items:center;font-weight:600"><input type="checkbox" name="fixa" value="1" style="width:auto">
       Aula fixa: repetir toda semana neste mesmo dia e horário, sem data para acabar (você suspende quando quiser)</label>
+    <p class="dica">A aula só é marcada se o horário estiver dentro da disponibilidade do professor e se nem o aluno nem o professor tiverem outra aula no mesmo horário.</p>
     <button class="btn btn-pri">Agendar</button>
   </form>
+  <script>
+    (function () {
+      const s = document.getElementById('vinc'), c = document.getElementById('caixa-avulsa');
+      const f = () => { const av = s.value === 'avulsa'; c.style.display = av ? '' : 'none'; c.querySelectorAll('select,input[name=av_disciplina]').forEach(e => { e.required = av; }); };
+      s.addEventListener('change', f); f();
+    })();
+  </script>
   <% } %>
 </details>
 <details class="cartao" <%= fixas.some(f => f.ativa && !f.confirmada) ? 'open' : '' %>>
@@ -41,7 +62,9 @@
   <% for (const a of aulas) { %>
     <tr>
       <td><%= U.diaSemana(a.data) %>, <%= U.fmtData(a.data) %></td><td><%= a.hora_inicio %>–<%= a.hora_fim %></td>
-      <td><%= a.professor_nome %></td><td><%= a.aluno_nome %></td><td><%= a.disciplina %><% if (a.fixa_id) { %> <span class="tag tag-realizada" style="font-size:.7rem">fixa</span><% } %><% if (a.observacao) { %><br><small><%= a.observacao %></small><% } %></td>
+      <td><%= a.professor_nome %></td><td><%= a.aluno_nome %></td><td><%= a.disciplina %><% if (a.fixa_id) { %> <span class="tag tag-realizada" style="font-size:.7rem">fixa</span><% } %><% if (a.observacao) { %><br><small><%= a.observacao %></small><% } %>
+        <% if (a.recusada_em && a.status !== 'cancelada') { %><br><span class="tag tag-aberto" style="background:#fde8e8;color:var(--vermelho)">Recusada pelo professor</span><% if (a.recusa_motivo) { %><br><small>Motivo: <%= a.recusa_motivo %></small><% } %>
+        <% } else if (a.ciente_em) { %><br><small style="color:var(--ok)">✓ Professor ciente</small><% } %></td>
       <td><%- include('../partials/status', { s: a.status }) %></td>
       <td><div class="acoes">
         <% for (const [st, rot] of [['confirmada','Confirmar'],['nao_confirmada','Desconfirmar'],['cancelada','Cancelar'],['realizada','Realizada']]) { if (st === a.status) continue; if (st === 'nao_confirmada' && a.status !== 'confirmada') continue; %>

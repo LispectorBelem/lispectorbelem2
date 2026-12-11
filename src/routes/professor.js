@@ -35,12 +35,13 @@ r.get('/agenda', agenda);
 
 // ---------- Meus alunos (grade com disponível / indisponível) ----------
 r.get('/alunos', async (req, res) => {
+  // Aula avulsa já concluída (relatório entregue) não aparece mais na lista
   const alunos = (await db.all(`SELECT DISTINCT a.id, a.nome, a.ano_serie, a.escola FROM alunos a JOIN vinculos v ON v.aluno_id = a.id
-    WHERE v.professor_id = ? ORDER BY a.nome`, req.user.id));
+    WHERE v.professor_id = ? AND v.encerrado = 0 ORDER BY a.nome`, req.user.id));
   res.render('professor/alunos', { alunos });
 });
 r.get('/alunos/:id', async (req, res) => {
-  const a = (await db.get(`SELECT a.* FROM alunos a WHERE a.id = ? AND EXISTS (SELECT 1 FROM vinculos v WHERE v.aluno_id = a.id AND v.professor_id = ?)`, req.params.id, req.user.id));
+  const a = (await db.get(`SELECT a.* FROM alunos a WHERE a.id = ? AND EXISTS (SELECT 1 FROM vinculos v WHERE v.aluno_id = a.id AND v.professor_id = ? AND v.encerrado = 0)`, req.params.id, req.user.id));
   if (!a) return res.status(404).render('erro', { titulo: 'Aluno não encontrado', mensagem: '' });
   const ref = /^\d{4}-\d{2}-\d{2}$/.test(req.query.ref || '') ? req.query.ref : U.hoje();
   const sem = U.semanaDe(ref);
@@ -55,10 +56,8 @@ r.get('/alunos/:id', async (req, res) => {
 // O professor nunca informa valores: eles vêm do vínculo definido pela administração.
 r.get('/relatorios', async (req, res) => {
   const lista = (await db.all(`SELECT r.* FROM relatorios r JOIN vinculos v ON v.id = r.vinculo_id WHERE v.professor_id = ? AND r.tipo = 'aula' ORDER BY r.situacao = 'rascunho' DESC, r.data DESC, r.hora_inicio DESC`, req.user.id));
-  const atrasos = await db.all(`SELECT l.*, a.data, a.hora_inicio, al.nome AS aluno_nome FROM liberacoes l JOIN aulas a ON a.id = l.aula_id
-    JOIN vinculos v ON v.id = a.vinculo_id JOIN alunos al ON al.id = v.aluno_id WHERE l.professor_id = ? ORDER BY l.id DESC`, req.user.id);
   const pendentes = await aulasSemRelatorio(req.user.id);
-  res.render('professor/relatorios', { lista, atrasos, pendentes });
+  res.render('professor/relatorios', { lista, pendentes });
 });
 // Aulas esperando relatório. Para vínculos com relatório semanal, as aulas da semana
 // aparecem juntas (um item só, que libera depois da última aula da semana).
@@ -133,29 +132,41 @@ r.get('/relatorios/semana', async (req, res) => {
   const g = await grupoSemanal(req, req.query.aula);
   if (!await checarGrupo(req, res, g)) return;
   const p = g.primeira;
-  const rel = { aluno_nome: p.aluno_nome, disciplina: p.disciplina, aulas_label: await S.rotuloSemanal(p.vinculo_id, p.data, g.aulas.length) };
+  const rel = { aluno_nome: p.aluno_nome, disciplina: p.disciplina, aulas_label: await S.rotuloSemanal(p.vinculo_id, p.data, g.aulas.length),
+    remarcacao: g.aulas.map(a => U.textoRemarcacao(a)).filter(Boolean).join(' ') || null };
   formSemanal(res, { req, rel, agenda: g.aulas, itens: itensDaAgenda(g.aulas), erro: null, aulaId: p.id });
 });
 r.post('/relatorios/semana', async (req, res) => {
   const g = await grupoSemanal(req, req.body.aula_id);
   if (!await checarGrupo(req, res, g)) return;
-  await salvarSemanal(req, res, { rel: { aluno_nome: g.primeira.aluno_nome, disciplina: g.primeira.disciplina }, agenda: g.aulas, aulaId: g.primeira.id });
+  await salvarSemanal(req, res, { rel: { aluno_nome: g.primeira.aluno_nome, disciplina: g.primeira.disciplina,
+    aulas_label: await S.rotuloSemanal(g.primeira.vinculo_id, g.primeira.data, g.aulas.length) }, agenda: g.aulas, aulaId: g.primeira.id });
 });
 async function salvarSemanal(req, res, { rel, agenda, aulaId = null }) {
   const b = req.body;
   const comReposicao = b.reposicao_on === '1';
-  let itens = itensDaAgenda(agenda);
-  const lidos = comReposicao ? S.lerItens(b) : { itens };
-  const volta = erro => formSemanal(res, { req, rel: { ...rel, ...b, reposicao: comReposicao ? b.reposicao : '' }, agenda, itens: lidos.itens || itens, erro, aulaId });
-  if (lidos.erro) return volta(lidos.erro);
-  itens = lidos.itens;
-  if (comReposicao && !txt(b.reposicao)) return volta('Explique a reposição/mudança de horário (ex.: o aluno faltou na quarta e a reposição foi feita em duas aulas de 1h30).');
+  const base = itensDaAgenda(agenda);
+  // As datas vêm sempre da agenda (remarcações já ficam registradas pela coordenação).
+  // Com "adicional de tempo", o professor só ajusta o início/fim de cada aula; a coordenação aprova a CH.
+  let itens = base;
+  if (comReposicao) {
+    const is = [].concat(b.r_ini || []), fs = [].concat(b.r_fim || []);
+    itens = base.map((x, i) => ({ data: x.data, ini: /^\d{2}:\d{2}$/.test(is[i] || '') ? is[i] : x.ini, fim: /^\d{2}:\d{2}$/.test(fs[i] || '') ? fs[i] : x.fim }));
+  }
+  const volta = erro => formSemanal(res, { req, rel: { ...rel, ...b, reposicao: comReposicao ? b.reposicao : '' }, agenda, itens, erro, aulaId });
+  if (itens.some(x => x.fim <= x.ini)) return volta('Confira os horários: o fim precisa ser depois do início.');
+  const mudou = itens.some((x, i) => x.ini !== base[i].ini || x.fim !== base[i].fim);
+  if (comReposicao && !mudou) return volta('Você marcou adicional de tempo, mas não mudou nenhum horário. Ajuste o horário que teve tempo a mais (ou desmarque a opção).');
+  if (comReposicao && !txt(b.reposicao)) return volta('Explique o adicional de tempo (ex.: a aula de quarta durou 30 minutos a mais para terminar a revisão da prova).');
   const naoTerminou = itens.find(x => !U.aulaTerminou(x.data, x.fim));
   if (naoTerminou) return volta(`A aula de ${U.fmtData(naoTerminou.data)} às ${naoTerminou.fim} ainda não terminou.`);
   if (!txt(b.assunto) || !txt(b.desenvolvimento) || !txt(b.desempenho)) return volta('Preencha assunto, desenvolvimento e desempenho.');
   const v = await meuVinculo(req, agenda[0].vinculo_id);
+  const remarcacao = agenda.map(a => U.textoRemarcacao(a)).filter(Boolean).join(' ') || null;
+  // A contagem (cabeçalho) é calculada pelo site e o professor não altera
+  const aulas_label = rel.aulas_label || await S.rotuloSemanal(agenda[0].vinculo_id, agenda[0].data, agenda.length);
   const id = await S.salvarRelatorioSemanal({ id: rel.id, vinculo: v, professorNome: req.prof.nome_completo, itens,
-    dados: { ...b, disciplina: agenda[0].disciplina, reposicao: comReposicao ? txt(b.reposicao) : null }, aulaIds: agenda.map(a => a.id) });
+    dados: { ...b, aulas_label, disciplina: agenda[0].disciplina, reposicao: comReposicao ? txt(b.reposicao) : null, remarcacao }, aulaIds: agenda.map(a => a.id) });
   res.redirect(`/professor/relatorios/${id}/revisar`);
 }
 
@@ -166,12 +177,22 @@ r.get('/relatorios/novo', async (req, res) => {
   let rel = {};
   if (aula && await bloqueioDePrazo(req, res, aula)) return;
   if (aula) {
-    rel = { aula_id: aula.id, vinculo_id: aula.vinculo_id, aluno_nome: aula.aluno_nome, disciplina: aula.disciplina, data: aula.data, hora_inicio: aula.hora_inicio, hora_fim: aula.hora_fim };
+    rel = { aula_id: aula.id, vinculo_id: aula.vinculo_id, aluno_nome: aula.aluno_nome, disciplina: aula.disciplina, data: aula.data, hora_inicio: aula.hora_inicio, hora_fim: aula.hora_fim,
+      agenda_ini: aula.hora_inicio, agenda_fim: aula.hora_fim, remarcacao: U.textoRemarcacao(aula) };
     rel.aulas_label = await S.sugerirRotulo(aula.vinculo_id, aula.data);
   }
   formNovo(res, { req, rel, aulas, erro: null });
 });
+// Horário do relatório individual: o da agenda. Só muda com "adicional de tempo" (com explicação),
+// e aí o relatório vai para a coordenação aprovar a CH.
+function horarioDoRelatorio(b, aula) {
+  if (b.reposicao_on !== '1') return { ...b, hora_inicio: aula.hora_inicio, hora_fim: aula.hora_fim, reposicao: '' };
+  if (!txt(b.reposicao)) return { ...b, erroRep: 'Explique o adicional de tempo (ex.: a aula durou 30 minutos a mais).' };
+  if (b.hora_inicio === aula.hora_inicio && b.hora_fim === aula.hora_fim) return { ...b, erroRep: 'Você marcou adicional de tempo, mas o horário é o mesmo da agenda. Ajuste o horário (ou desmarque a opção).' };
+  return { ...b, reposicao: txt(b.reposicao) };
+}
 function erroTexto(b) {
+  if (b.erroRep) return b.erroRep;
   if (!/^\d{2}:\d{2}$/.test(b.hora_inicio || '') || !/^\d{2}:\d{2}$/.test(b.hora_fim || '') || b.hora_fim <= b.hora_inicio) return 'Confira o horário de início e fim.';
   if (!txt(b.assunto) || !txt(b.desenvolvimento) || !txt(b.desempenho)) return 'Preencha assunto, desenvolvimento e desempenho.';
   return null;
@@ -190,12 +211,13 @@ r.post('/relatorios/novo', async (req, res) => {
   }
   if (await bloqueioDePrazo(req, res, aula)) return;
   if (!U.aulaTerminou(aula.data, aula.hora_fim)) return formNovo(res, { req, rel, aulas, erro: `O relatório só pode ser escrito depois que a aula terminar (${U.fmtData(aula.data)} às ${aula.hora_fim}).` });
-  const erro = erroTexto(b);
-  if (erro) return formNovo(res, { req, rel, aulas, erro });
+  const d = horarioDoRelatorio(b, aula);
+  const erro = erroTexto(d);
+  if (erro) return formNovo(res, { req, rel: { ...rel, agenda_ini: aula.hora_inicio, agenda_fim: aula.hora_fim, remarcacao: U.textoRemarcacao(aula) }, aulas, erro });
   const v = await meuVinculo(req, aula.vinculo_id);
   // O nome do professor é sempre o do cadastro (fixo); a data é a da aula
   const id = await S.salvarRelatorio({ vinculo: v, professorNome: req.prof.nome_completo, situacao: 'rascunho',
-    dados: { ...b, disciplina: aula.disciplina, data: aula.data, aula_id: aula.id } });
+    dados: { ...d, disciplina: aula.disciplina, data: aula.data, aula_id: aula.id, remarcacao: U.textoRemarcacao(aula) } });
   res.redirect(`/professor/relatorios/${id}/revisar`);
 });
 async function meuRelatorio(req) {
@@ -220,7 +242,7 @@ r.post('/relatorios/:id/enviar', async (req, res) => {
   if (!p.podeEntregar) return res.redirect(`/professor/relatorios/${rel.id}/revisar`);
   const sit = await S.enviarRelatorio(rel, p.vencido || !!rel.atrasado);
   req.flash('ok', sit === 'aguardando'
-    ? 'Relatório enviado. Como houve reposição/mudança de horário, a coordenação precisa aprovar. Você recebe um aviso com a resposta.'
+    ? 'Relatório enviado. Como houve adicional de tempo, a coordenação precisa aprovar a CH. Você recebe um aviso com a resposta.'
     : 'Relatório enviado à coordenação. O valor da aula foi lançado no seu saldo.');
   res.redirect('/relatorios/' + rel.id);
 });
@@ -231,7 +253,8 @@ r.get('/relatorios/:id/editar', async (req, res) => {
   const aulaE = await aulaDoPrazo(rel);
   if (aulaE && await bloqueioDePrazo(req, res, aulaE)) return;
   if (rel.semanal) return formSemanal(res, { req, rel, agenda: await S.aulasDoRelatorioSemanal(rel.id), itens: S.itensSemanal(rel), erro: null });
-  res.render('relatorio-form', { rel, vinculos: [], aulas: [], acao: `/professor/relatorios/${rel.id}`, admin: false, professorNome: rel.professor_nome, erro: null });
+  const ag = rel.aula_id && await S.obterAula(rel.aula_id);
+  res.render('relatorio-form', { rel: { ...rel, agenda_ini: ag ? ag.hora_inicio : rel.hora_inicio, agenda_fim: ag ? ag.hora_fim : rel.hora_fim }, vinculos: [], aulas: [], acao: `/professor/relatorios/${rel.id}`, admin: false, professorNome: rel.professor_nome, erro: null });
 });
 r.post('/relatorios/:id', async (req, res) => {
   const rel = await meuRelatorio(req);
@@ -240,25 +263,14 @@ r.post('/relatorios/:id', async (req, res) => {
   const aulaP = await aulaDoPrazo(rel);
   if (aulaP && await bloqueioDePrazo(req, res, aulaP)) return;
   if (rel.semanal) return salvarSemanal(req, res, { rel, agenda: await S.aulasDoRelatorioSemanal(rel.id) });
-  const erro = erroTexto(req.body);
-  if (erro) return res.render('relatorio-form', { rel: { ...rel, ...req.body, id: rel.id }, vinculos: [], aulas: [], acao: `/professor/relatorios/${rel.id}`, admin: false, professorNome: rel.professor_nome, erro });
+  const ag = (rel.aula_id && await S.obterAula(rel.aula_id)) || { hora_inicio: rel.hora_inicio, hora_fim: rel.hora_fim };
+  const d = horarioDoRelatorio(req.body, ag);
+  const erro = erroTexto(d);
+  if (erro) return res.render('relatorio-form', { rel: { ...rel, ...req.body, id: rel.id, agenda_ini: ag.hora_inicio, agenda_fim: ag.hora_fim }, vinculos: [], aulas: [], acao: `/professor/relatorios/${rel.id}`, admin: false, professorNome: rel.professor_nome, erro });
   const v = await meuVinculo(req, rel.vinculo_id);
   await S.salvarRelatorio({ id: rel.id, vinculo: v, professorNome: req.prof.nome_completo,
-    dados: { ...req.body, disciplina: rel.disciplina, data: rel.data, aula_id: rel.aula_id } });
+    dados: { ...d, aulas_label: rel.aulas_label, disciplina: rel.disciplina, data: rel.data, aula_id: rel.aula_id, remarcacao: U.textoRemarcacao(ag) } });
   res.redirect(`/professor/relatorios/${rel.id}/revisar`);
-});
-
-// Pedido para entregar o relatório depois do prazo (a coordenação aprova ou não)
-r.post('/liberacoes', async (req, res) => {
-  const aula = await minhaAula(req, req.body.aula_id);
-  if (!aula) return res.status(404).render('erro', { titulo: 'Aula não encontrada', mensagem: '' });
-  const p = await S.prazoDaAula(aula);
-  const motivo = txt(req.body.motivo);
-  if (!p.vencido || p.liberacao) return res.redirect('/professor/relatorios/novo?aula=' + aula.id);
-  if (!motivo) { req.flash('erro', 'Escreva o motivo do atraso.'); return res.redirect('/professor/relatorios/novo?aula=' + aula.id); }
-  await db.run('INSERT INTO liberacoes (aula_id, professor_id, motivo, prazo) VALUES (?, ?, ?, ?)', aula.id, req.user.id, motivo, p.texto);
-  req.flash('ok', 'Pedido enviado à coordenação. Você será avisado quando ela responder.');
-  res.redirect('/professor/relatorios');
 });
 
 // ---------- Agenda no Google / celular ----------
@@ -282,12 +294,16 @@ r.post('/calendario/novo', async (req, res) => {
 // ---------- Contracheque ----------
 r.get('/contracheque', async (req, res) => {
   const mes = U.mesValido(req.query.mes);
-  res.render('contracheque', { mes, cc: await S.contracheque(req.user.id, mes), base: '/professor/contracheque?', cnpj: await getConfig('pagamento_cnpj'), empresa: await getConfig('pagamento_favorecido') });
+  // O professor só vê o contracheque a partir do último dia do mês, às 20h
+  const libera = U.contrachequeLiberadoEm(mes);
+  const liberado = U.agora() >= libera;
+  res.render('contracheque', { mes, liberado, liberaTexto: U.fmtInstante(libera), cc: liberado ? await S.contracheque(req.user.id, mes) : { prof: req.prof },
+    base: '/professor/contracheque?', cnpj: await getConfig('pagamento_cnpj'), empresa: await getConfig('pagamento_favorecido') });
 });
 
 // ---------- Disponibilidades ----------
 r.get('/disponibilidade', async (req, res) => {
-  const lista = (await db.all('SELECT * FROM disponibilidades WHERE professor_id = ? ORDER BY dia_semana, hora_inicio', req.user.id));
+  const lista = (await db.all("SELECT * FROM disponibilidades WHERE professor_id = ? ORDER BY tipo = 'indisponivel', dia_semana, hora_inicio", req.user.id));
   const sem = U.semanaDe(/^\d{4}-\d{2}-\d{2}$/.test(req.query.ref || '') ? req.query.ref : U.hoje());
   const dias = await S.livresDaSemana(sem.inicio, req.user.id);
   res.render('professor/disponibilidade', { lista, sem, dias });
@@ -295,12 +311,18 @@ r.get('/disponibilidade', async (req, res) => {
 r.post('/disponibilidade', async (req, res) => {
   const dias = [].concat(req.body.dia_semana || []).map(Number).filter(d => d >= 0 && d <= 6);
   const { hora_inicio: hi, hora_fim: hf } = req.body;
+  const tipo = req.body.tipo === 'indisponivel' ? 'indisponivel' : 'disponivel';
+  const bairro = txt(req.body.bairro).slice(0, 80);
   if (!dias.length || !/^\d{2}:\d{2}$/.test(hi || '') || !/^\d{2}:\d{2}$/.test(hf || '') || hf <= hi) {
     req.flash('erro', 'Escolha pelo menos um dia e um horário válido.');
     return res.redirect('/professor/disponibilidade');
   }
-  await db.batch(dias.map(d => ['INSERT INTO disponibilidades (professor_id, dia_semana, hora_inicio, hora_fim) VALUES (?, ?, ?, ?)', req.user.id, d, hi, hf]));
-  req.flash('ok', 'Disponibilidade adicionada.');
+  if (tipo === 'indisponivel' && !bairro) {
+    req.flash('erro', 'No horário indisponível, informe o bairro onde você vai estar.');
+    return res.redirect('/professor/disponibilidade');
+  }
+  await db.batch(dias.map(d => ['INSERT INTO disponibilidades (professor_id, dia_semana, hora_inicio, hora_fim, tipo, bairro) VALUES (?, ?, ?, ?, ?, ?)', req.user.id, d, hi, hf, tipo, tipo === 'indisponivel' ? bairro : null]));
+  req.flash('ok', tipo === 'indisponivel' ? 'Horário indisponível adicionado.' : 'Horário disponível adicionado.');
   res.redirect('/professor/disponibilidade');
 });
 r.post('/disponibilidade/:id/excluir', async (req, res) => {
@@ -311,11 +333,11 @@ r.post('/disponibilidade/:id/excluir', async (req, res) => {
 // ---------- Saldo ----------
 r.get('/saldo', async (req, res) => {
   const mes = /^\d{4}-\d{2}$/.test(req.query.mes || '') ? req.query.mes : U.hoje().slice(0, 7);
-  const lista = (await db.all(`SELECT r.id, r.data, r.aluno_nome, r.disciplina, r.ch_minutos, r.valor_hora_professor, r.valor_professor, r.pago_professor, r.tipo
-    FROM relatorios r JOIN vinculos v ON v.id = r.vinculo_id WHERE v.professor_id = ? AND r.situacao = 'enviado' AND substr(r.data,1,7) = ? ORDER BY r.data, r.hora_inicio`, req.user.id, mes));
+  const lista = (await db.all(`SELECT r.id, r.data, r.aluno_nome, r.disciplina, r.ch_minutos, r.valor_hora_professor, r.valor_professor, r.pago_professor, r.tipo, r.retido, r.liberado_em
+    FROM relatorios r JOIN vinculos v ON v.id = r.vinculo_id WHERE v.professor_id = ? AND r.situacao = 'enviado' AND r.fora_contracheque = 0 AND r.tipo <> 'atraso' AND substr(r.data,1,7) = ? ORDER BY r.data, r.hora_inicio`, req.user.id, mes));
   const geral = (await db.get(`SELECT COALESCE(SUM(CASE WHEN pago_professor = 0 THEN valor_professor END),0) AS a_receber,
     COALESCE(SUM(CASE WHEN pago_professor = 1 THEN valor_professor END),0) AS recebido
-    FROM relatorios r JOIN vinculos v ON v.id = r.vinculo_id WHERE v.professor_id = ? AND r.situacao = 'enviado'`, req.user.id));
+    FROM relatorios r JOIN vinculos v ON v.id = r.vinculo_id WHERE v.professor_id = ? AND r.situacao = 'enviado' AND r.fora_contracheque = 0`, req.user.id));
   const [y, m] = mes.split('-').map(Number);
   const ant = m === 1 ? `${y - 1}-12` : `${y}-${U.pad(m - 1)}`;
   const prox = m === 12 ? `${y + 1}-01` : `${y}-${U.pad(m + 1)}`;

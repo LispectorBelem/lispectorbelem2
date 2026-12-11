@@ -6,7 +6,7 @@
 </div>
 <div class="cartao">
   <div class="cab"><h2 style="margin:0">Aulas do mês</h2>
-    <div class="acoes"><a class="btn btn-peq" href="/professor/contracheque?mes=<%= mes %>">Contracheque do mês</a>
+    <div class="acoes"><a class="btn btn-peq btn-pri" href="/professor/contracheque?mes=<%= mes %>">Contracheque do mês</a>
     <div class="nav-per"><a href="?mes=<%= ant %>">‹</a><strong><%= mes.slice(5) %>/<%= mes.slice(0,4) %></strong><a href="?mes=<%= prox %>">›</a></div></div></div>
   <% if (!lista.length) { %><p class="vazio">Nenhum relatório neste mês.</p><% } else { %>
   <div class="tabela-wrap"><table>
@@ -14,7 +14,8 @@
     <% for (const x of lista) { %>
       <tr><td><%= U.fmtData(x.data) %></td><td><%= x.aluno_nome %></td><td><%= x.disciplina %><% if (x.tipo === 'falta') { %><br><small>Cancelada fora do prazo (cobrada)</small><% } %></td><td class="num"><%= U.fmtCH(x.ch_minutos) %></td>
         <td class="num"><%= U.fmtMoeda(x.valor_hora_professor) %></td><td class="num"><%= U.fmtMoeda(x.valor_professor) %></td>
-        <td><span class="tag <%= x.pago_professor ? 'tag-pago' : 'tag-aberto' %>"><%= x.pago_professor ? 'Recebido' : 'A receber' %></span></td></tr>
+        <td><% if (x.retido && !x.pago_professor) { %><span class="tag tag-aberto">Valor retido</span><br><small>Saldo liberado em <%= U.fmtData(x.liberado_em) %></small>
+          <% } else { %><span class="tag <%= x.pago_professor ? 'tag-pago' : 'tag-aberto' %>"><%= x.pago_professor ? 'Recebido' : 'A receber' %></span><% } %></td></tr>
     <% } %>
     <tfoot><tr><td colspan="3">Total do mês</td><td class="num"><%= U.fmtCH(lista.reduce((s,x)=>s+x.ch_minutos,0)) %></td><td></td>
       <td class="num"><%= U.fmtMoeda(lista.reduce((s,x)=>s+x.valor_professor,0)) %></td><td></td></tr></tfoot>

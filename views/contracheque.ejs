@@ -1,12 +1,16 @@
 <%- include('partials/topo', { titulo: 'Contracheque' }) %>
-<% const p = cc.prof; %>
+<% const p = cc.prof; const adm = user.role === 'admin'; %>
 <div class="cab nao-imprimir">
   <h1>Contracheque</h1>
   <div class="acoes">
     <div class="nav-per"><a href="<%= base %>mes=<%= U.somarMes(mes, -1) %>">‹</a><strong><%= mes.slice(5) %>/<%= mes.slice(0,4) %></strong><a href="<%= base %>mes=<%= U.somarMes(mes, 1) %>">›</a></div>
-    <button type="button" class="btn btn-pri" onclick="window.print()">Imprimir / salvar em PDF</button>
+    <% if (liberado) { %><button type="button" class="btn btn-pri" onclick="window.print()">Imprimir / salvar em PDF</button><% } %>
   </div>
 </div>
+<% if (!liberado) { %>
+  <div class="cartao"><p class="vazio">O contracheque de <%= U.fmtMes(mes) %> fica disponível em <strong><%= liberaTexto %></strong> (último dia do mês às 20h).</p>
+  <p style="text-align:center"><a class="btn" href="/professor/saldo">Ver meu saldo</a></p></div>
+<% } else { %>
 <div class="doc">
   <div class="doc-cab">
     <img src="/img/logo.png" alt="Lispector">
@@ -16,19 +20,59 @@
     <div><small>Contratante</small><br><strong><%= empresa %></strong><br>CNPJ <%= cnpj %></div>
     <div><small>Prestador(a) de serviços</small><br><strong><%= p.nome_completo %></strong><% if (p.email) { %><br><%= p.email %><% } %></div>
   </div>
+  <h3>Aulas do mês</h3>
   <% if (!cc.linhas.length) { %><p class="vazio">Nenhuma aula neste mês.</p><% } else { %>
   <div class="tabela-wrap"><table>
     <tr><th>Data</th><th>Horário</th><th>Aluno</th><th>Disciplina</th><th class="num">CH</th><th class="num">Valor/hora</th><th class="num">Valor</th><th>Situação</th></tr>
     <% for (const x of cc.linhas) { %>
-      <tr><td><%= U.fmtData(x.data) %></td><td><%= x.hora_inicio %>–<%= x.hora_fim %></td><td><%= x.aluno_nome %></td>
+      <tr><td><%= U.fmtData(x.data) %></td><td><%= x.semanal ? 'Semana' : x.hora_inicio + '–' + x.hora_fim %></td><td><%= x.aluno_nome %></td>
         <td><%= x.disciplina %><% if (x.tipo === 'falta') { %><br><small>Cancelada fora do prazo (paga como aula dada)</small><% } %></td>
         <td class="num"><%= U.fmtCH(x.ch_minutos) %></td><td class="num"><%= U.fmtMoeda(x.valor_hora_professor) %></td><td class="num"><%= U.fmtMoeda(x.valor_professor) %></td>
-        <td><%= x.pago_professor ? 'Pago' + (x.pago_professor_em ? ' em ' + U.fmtData(x.pago_professor_em.slice(0,10)) : '') : 'A pagar' %></td></tr>
+        <td><% if (x.retido) { %><b class="txt-indisp">Valor retido</b><br><small>Relatório entregue com atraso. Saldo liberado em <%= U.fmtData(x.liberado_em) %></small>
+          <% } else { %><%= x.pago_professor ? 'Pago' + (x.pago_professor_em ? ' em ' + U.fmtData(x.pago_professor_em.slice(0,10)) : '') : 'A pagar' %><% } %></td></tr>
     <% } %>
-    <tfoot><tr><td colspan="4"><%= cc.linhas.length %> aula(s)</td><td class="num"><%= U.fmtCH(cc.ch) %></td><td></td><td class="num"><%= U.fmtMoeda(cc.total) %></td><td></td></tr></tfoot>
+    <tfoot><tr><td colspan="4"><%= cc.linhas.length %> relatório(s)</td><td class="num"><%= U.fmtCH(cc.ch) %></td><td></td><td class="num"><%= U.fmtMoeda(cc.total) %></td><td></td></tr></tfoot>
   </table></div>
-  <div class="doc-total"><span>Total bruto: <b><%= U.fmtMoeda(cc.total) %></b></span><span>Já pago: <b><%= U.fmtMoeda(cc.pago) %></b></span><span>A pagar: <b><%= U.fmtMoeda(cc.aPagar) %></b></span></div>
   <% } %>
+  <% if (cc.liberadas.length) { %>
+  <h3>Valor retido de meses anteriores, liberado neste mês</h3>
+  <div class="tabela-wrap"><table>
+    <tr><th>Data da aula</th><th>Aluno</th><th>Disciplina</th><th class="num">Valor</th></tr>
+    <% for (const x of cc.liberadas) { %><tr><td><%= U.fmtData(x.data) %></td><td><%= x.aluno_nome %></td><td><%= x.disciplina %></td><td class="num"><%= U.fmtMoeda(x.valor_professor) %></td></tr><% } %>
+  </table></div>
+  <% } %>
+  <% if (cc.adiantamentos.length || adm) { %>
+  <h3>Adiantamentos</h3>
+  <% if (!cc.adiantamentos.length) { %><p class="dica">Nenhum adiantamento neste mês.</p><% } else { %>
+  <div class="tabela-wrap"><table>
+    <tr><th>Data</th><th>Descrição</th><th class="num">Valor</th><% if (adm) { %><th class="nao-imprimir"></th><% } %></tr>
+    <% for (const x of cc.adiantamentos) { %><tr><td><%= U.fmtData(x.data) %></td><td><%= x.descricao || 'Adiantamento' %></td><td class="num">– <%= U.fmtMoeda(x.valor) %></td>
+      <% if (adm) { %><td class="nao-imprimir"><%- include('partials/excluir', { tipo: 'adiantamento', id: x.id, aviso: 'Excluir este adiantamento?', voltar: base + 'mes=' + mes }) %></td><% } %></tr><% } %>
+  </table></div>
+  <% } %>
+  <% } %>
+  <table class="resumo-cc" style="margin-top:14px">
+    <tr><td>Valor das aulas do mês</td><td class="num"><%= U.fmtMoeda(cc.total) %></td></tr>
+    <% if (cc.retido) { %><tr><td>(–) Valor retido (relatórios com atraso)</td><td class="num">– <%= U.fmtMoeda(cc.retido) %></td></tr><% } %>
+    <% if (cc.liberado) { %><tr><td>(+) Valor retido do mês anterior, liberado</td><td class="num">+ <%= U.fmtMoeda(cc.liberado) %></td></tr><% } %>
+    <% if (cc.adiantado) { %><tr><td>(–) Adiantamentos</td><td class="num">– <%= U.fmtMoeda(cc.adiantado) %></td></tr><% } %>
+    <tr class="total"><td><b>Total a receber</b></td><td class="num"><b><%= U.fmtMoeda(cc.liquido) %></b></td></tr>
+    <tr><td>Já pago</td><td class="num"><%= U.fmtMoeda(cc.pago) %></td></tr>
+  </table>
   <div class="assinaturas"><div><%= empresa %></div><div><%= p.nome_completo %></div></div>
 </div>
+<% if (adm) { %>
+<form method="post" action="/adm/adiantamentos" class="cartao nao-imprimir">
+  <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="professor_id" value="<%= p.user_id %>">
+  <h2 style="margin-top:0">Lançar adiantamento para <%= p.nome_completo %></h2>
+  <div class="linha">
+    <label>Data<input type="date" name="data" value="<%= U.hoje().slice(0,7) === mes ? U.hoje() : mes + '-01' %>" required></label>
+    <label>Valor (R$)<input name="valor" inputmode="decimal" required></label>
+    <label>Descrição<input name="descricao" placeholder="Ex.: adiantamento pedido pela professora"></label>
+  </div>
+  <p class="dica">O adiantamento é descontado no contracheque do mês da data informada.</p>
+  <button class="btn btn-pri">Lançar adiantamento</button>
+</form>
+<% } %>
+<% } %>
 <%- include('partials/rodape') %>

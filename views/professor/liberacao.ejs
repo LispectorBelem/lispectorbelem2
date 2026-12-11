@@ -4,18 +4,8 @@
   <p><strong><%= aula.aluno_nome %></strong> – <%= aula.disciplina %><br><%= U.diaSemana(aula.data) %>, <%= U.fmtData(aula.data) %>, das <%= aula.hora_inicio %> às <%= aula.hora_fim %></p>
   <div class="aviso aviso-erro">O relatório desta aula deveria ter sido entregue até <strong><%= p.texto %></strong>.
     Os relatórios da semana fecham no sábado às 14h (ou às 21h para quem tem aula no sábado).</div>
-  <% if (!p.liberacao) { %>
-    <p>Para entregar agora, peça liberação à coordenação dizendo o motivo. <strong>O atraso fica registrado</strong> no seu painel e no da coordenação.</p>
-    <form method="post" action="/professor/liberacoes">
-      <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="aula_id" value="<%= aula.id %>">
-      <label>Solicito entregar o relatório após o horário pelo seguinte motivo:<textarea name="motivo" rows="3" required></textarea></label>
-      <button class="btn btn-pri">Enviar pedido à coordenação</button>
-    </form>
-  <% } else if (p.liberacao.situacao === 'pendente') { %>
-    <div class="aviso aviso-info">Seu pedido foi enviado em <%= U.fmtData(p.liberacao.criado_em.slice(0,10)) %> e está esperando a resposta da coordenação.</div>
-  <% } else { %>
-    <div class="aviso aviso-erro">A coordenação <strong>não liberou</strong> a entrega deste relatório.<% if (p.liberacao.resposta) { %> Resposta: <%= p.liberacao.resposta %><% } %></div>
-  <% } %>
+  <div class="aviso aviso-info">O relatório em atraso é <strong>liberado automaticamente em <%= p.liberaTexto %></strong> (segunda-feira às 10h). Você recebe um aviso quando liberar.<br>
+    Como foi entregue com atraso, o valor desta aula fica <strong>retido</strong> e é pago no dia 10 do mês seguinte.</div>
   <p><a class="btn" href="/professor/relatorios">Voltar</a></p>
 </div>
 <%- include('../partials/rodape') %>

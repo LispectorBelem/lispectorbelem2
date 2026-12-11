@@ -4,9 +4,9 @@
    const listaS = U.textoItens(itensS);
    const dataTxt = r.semanal && itensS.length > 1 ? U.fmtData(itensS[0].data).slice(0, 5) + ' a ' + U.fmtData(itensS[itensS.length - 1].data) : U.fmtData(r.data);
    const repTxt = String(r.reposicao || '').trim();
-   const repSit = { pendente: ' (aguardando aprovação da coordenação)', aprovada: ' (aprovada pela coordenação)', negada: ' (devolvida pela coordenação)' }[r.reposicao_situacao] || ''; %>
+   const repSit = { pendente: ' (aguardando aprovação da coordenação)', aprovada: ' (aprovado pela coordenação)', negada: ' (devolvido pela coordenação)' }[r.reposicao_situacao] || ''; %>
 <div class="cab nao-imprimir">
-  <h1><%= r.semanal ? 'Relatório semanal' : 'Relatório de aula' %><% if (rascunho) { %> <span class="tag tag-aberto">Rascunho – ainda não enviado</span><% } %><% if (r.situacao === 'aguardando') { %> <span class="tag tag-aberto">Aguardando a coordenação aprovar a reposição</span><% } %></h1>
+  <h1><%= r.semanal ? 'Relatório semanal' : 'Relatório de aula' %><% if (rascunho) { %> <span class="tag tag-aberto">Rascunho – ainda não enviado</span><% } %><% if (r.situacao === 'aguardando') { %> <span class="tag tag-aberto">Aguardando a coordenação aprovar o adicional de tempo</span><% } %></h1>
   <div class="acoes">
     <button type="button" class="btn <%= rascunho ? '' : 'btn-pri' %>" id="btn-baixar">Baixar PDF</button>
     <button type="button" class="btn" id="btn-abrir">Abrir PDF</button>
@@ -17,7 +17,7 @@
 <div class="cartao nao-imprimir" style="border:2px solid var(--alerta)">
   <h2 style="margin-top:0">Você não quer revisar o relatório antes de enviar à coordenação?</h2>
   <p>Leia com atenção o relatório abaixo: aluno, data, horário, CH e os textos. <strong>Depois de enviado, ele não pode mais ser alterado nem enviado de novo</strong> (<%= r.semanal ? 'um único relatório para as aulas da semana' : 'cada aula tem um único relatório' %>).</p>
-  <% if (repTxt) { %><p class="aviso aviso-info">Você informou reposição/mudança de horário. Depois de enviado, o relatório vai para a coordenação aprovar.</p><% } %>
+  <% if (repTxt) { %><p class="aviso aviso-info">Você informou adicional de tempo. Depois de enviado, o relatório vai para a coordenação aprovar a CH.</p><% } %>
   <div class="acoes">
     <a class="btn" href="/professor/relatorios/<%= r.id %>/editar">Quero corrigir</a>
     <form method="post" action="/professor/relatorios/<%= r.id %>/enviar" onsubmit="return confirm('Revisou tudo? Depois de enviado, o relatório não pode mais ser alterado.')">
@@ -37,7 +37,8 @@
   <% } %>
   <div class="f-titulo"><%= r.semanal ? 'RELATÓRIO SEMANAL' : 'RELATÓRIO DE AULA' %> – <%= String(r.disciplina).toUpperCase() %></div>
   <div class="f-corpo">
-    <% if (repTxt) { %><p><b>Reposição / mudança de horário<%= repSit %>:</b> <%= repTxt %></p><% } %>
+    <% if (r.remarcacao) { %><p><b>Remarcação:</b> <%= r.remarcacao %></p><% } %>
+    <% if (repTxt) { %><p><b>Adicional de tempo (reposição)<%= repSit %>:</b> <%= repTxt %></p><% } %>
     <p><b><%= r.semanal ? 'Assunto das aulas' : 'Assunto da aula' %>:</b> <%= r.assunto %></p>
     <p><b>Desenvolvimento:</b> <%= r.desenvolvimento %></p>
     <p><b>Desempenho:</b> <%= r.desempenho %></p>
@@ -45,7 +46,7 @@
 </div>
 <p class="dica nao-imprimir" style="text-align:center">Textos longos continuam em uma segunda página no PDF.</p>
 <% const dadosPDF = { id: r.id, aulas_label: r.aulas_label, professor_nome: r.professor_nome, aluno_nome: r.aluno_nome, disciplina: r.disciplina, data: r.data, hora_inicio: r.hora_inicio, hora_fim: r.hora_fim, ch_minutos: r.ch_minutos, assunto: r.assunto, desenvolvimento: r.desenvolvimento, desempenho: r.desempenho,
-     semanal: !!r.semanal, data_txt: dataTxt, aulas_txt: listaS.join(' · '), reposicao: repTxt ? repTxt : null, reposicao_titulo: 'Reposição / mudança de horário' + repSit }; %>
+     semanal: !!r.semanal, data_txt: dataTxt, aulas_txt: listaS.join(' · '), reposicao: repTxt ? repTxt : null, reposicao_titulo: 'Adicional de tempo (reposição)' + repSit, remarcacao: r.remarcacao || null }; %>
 <script type="application/json" id="dados-relatorio"><%- JSON.stringify(dadosPDF).replace(/</g, '\\u003c') %></script>
 <script type="module" src="/js/relatorio-pdf.js"></script>
 <script type="module">

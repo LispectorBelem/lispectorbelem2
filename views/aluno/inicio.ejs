@@ -1,23 +1,10 @@
 <%- include('../partials/topo', { titulo: 'Meus horários' }) %>
 <h1>Olá, <%= a.nome.split(' ')[0] %>!</h1>
-<%- include('../partials/planilha', { aulas: todasSemana, sem, titulo: 'Minha agenda da semana', subtitulo: a.nome, mostra: 'professor', navBase: '?' }) %>
-<div class="cartao"><h2 style="margin-top:0">Meus dados</h2><%- include('../partials/ficha-aluno', { a }) %></div>
+<%- include('../partials/agenda-periodo', { per, aulas, titulo: per.modo === 'mes' ? 'Minha agenda do mês' : 'Minha agenda da semana', subtitulo: a.nome, mostra: 'professor' }) %>
 <% if (fixos.length) { %>
 <div class="cartao"><h2 style="margin-top:0">Dias fixos de aula</h2>
   <table><% for (const f of fixos) { %><tr><td><%= U.DIAS[Number(f.dow)] %></td><td><%= f.hora_inicio %>–<%= f.hora_fim %></td><td><%= f.disciplina %></td><td><%= f.professor_nome %></td></tr><% } %></table>
 </div>
 <% } %>
-<div class="cartao">
-  <div class="cab"><h2 style="margin:0">Agenda da semana</h2>
-    <div class="nav-per"><a href="?ref=<%= anterior %>">‹</a><strong><%= U.fmtData(sem.inicio) %> a <%= U.fmtData(sem.fim) %></strong><a href="?ref=<%= proximo %>">›</a><a class="hoje" href="?">Hoje</a></div></div>
-  <div class="legenda"><span class="l-minha">Aula</span><span class="l-disp">Livre</span></div>
-  <div class="semana">
-    <% for (const d of dias) { %>
-      <div class="dia <%= d.data === U.hoje() ? 'hoje' : '' %>"><h4><%= d.nome %><small><%= U.fmtData(d.data) %></small></h4>
-        <% if (!d.aulas.length) { %><div class="slot slot-disponivel">Disponível</div><% } %>
-        <% for (const x of d.aulas) { %><div class="slot slot-minha"><b><%= x.hora_inicio %>–<%= x.hora_fim %></b><%= x.disciplina %><br><small><%= x.professor_nome %></small></div><% } %>
-      </div>
-    <% } %>
-  </div>
-</div>
+<div class="cartao"><h2 style="margin-top:0">Meus dados</h2><%- include('../partials/ficha-aluno', { a }) %></div>
 <%- include('../partials/rodape') %>

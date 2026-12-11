@@ -16,7 +16,7 @@
 <% if (user) {
   const menus = {
     admin: [['/adm','Painel'],['/adm/agenda','Agenda'],['/adm/professores','Professores'],['/adm/responsaveis','Responsáveis'],['/adm/alunos','Alunos'],['/adm/relatorios','Relatórios'],['/adm/financeiro','Financeiro'],['/adm/cancelamentos','Cancelamentos'],['/adm/atrasos','Atrasos'],['/adm/reposicoes','Reposições'],['/adm/disponibilidades','Disponibilidades'],['/adm/atestados','Atestados'],['/adm/config','Configurações']],
-    professor: [['/professor/agenda','Agendamentos'],['/professor/relatorios','Relatórios'],['/professor/alunos','Meus alunos'],['/professor/disponibilidade','Disponibilidade'],['/professor/saldo','Saldo'],['/professor/contracheque','Contracheque'],['/professor/calendario','Avisos e agenda no celular'],['/professor/atestados','Atestados'],['/professor/perfil','Meu perfil']],
+    professor: [['/professor/agenda','Agendamentos'],['/professor/relatorios','Relatórios'],['/professor/alunos','Meus alunos'],['/professor/disponibilidade','Disponibilidade'],['/professor/saldo','Saldo e contracheque'],['/professor/calendario','Avisos e agenda no celular'],['/professor/atestados','Atestados'],['/professor/perfil','Meu perfil']],
     responsavel: [['/responsavel/cadastro','Cadastro do aluno'],['/responsavel/agenda','Agenda'],['/responsavel/relatorios','Relatórios'],['/responsavel/pagamentos','Pagamentos'],['/responsavel/extrato','Extrato do mês'],['/responsavel/atestados','Atestados'],['/responsavel/solicitacoes','Solicitações']],
     aluno: [['/aluno','Meus horários']],
   };
@@ -42,9 +42,16 @@
 <% if (typeof avisos !== 'undefined' && avisos.length) { %>
 <div class="avisos-fixos nao-imprimir">
   <% for (const av of avisos) { %>
-  <div class="aviso aviso-erro" role="alert">
+  <div class="aviso <%= av.aulas || av.fixa_id ? 'aviso-info' : 'aviso-erro' %>" role="alert">
     <div><strong>⚠ <%= av.titulo %></strong><br><% for (const linha of String(av.texto).split('\n')) { %><%= linha %><br><% } %><small>Aviso de <%= U.fmtData(av.criado_em.slice(0,10)) %></small></div>
-    <form method="post" action="/avisos/<%= av.id %>/ciente"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn btn-pri">Ciente</button></form>
+    <div class="acoes" style="flex-direction:column;align-items:stretch">
+      <form method="post" action="/avisos/<%= av.id %>/ciente"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn btn-pri" style="width:100%">Ciente</button></form>
+      <% if (user.role === 'professor' && (av.aulas || av.fixa_id)) { %>
+      <details><summary class="btn btn-perigo" style="width:100%">Recusar aula</summary>
+        <form method="post" action="/avisos/<%= av.id %>/recusar" style="margin-top:6px;min-width:220px" onsubmit="return confirm('Recusar esta aula? A coordenação será avisada na hora.')">
+          <input type="hidden" name="_csrf" value="<%= csrf %>"><input name="motivo" placeholder="Motivo (opcional)"><button class="btn btn-peq btn-perigo" style="margin-top:6px">Confirmar recusa</button></form></details>
+      <% } %>
+    </div>
   </div>
   <% } %>
 </div>

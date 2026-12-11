@@ -83,7 +83,8 @@ function desenhar(r, timbrado) {
       .font('Helvetica').text(conteudo || '—', opts);
     y = doc.y + 18;
   };
-  if (r.reposicao) secao(r.reposicao_titulo || 'Reposição / mudança de horário', r.reposicao);
+  if (r.remarcacao) secao('Remarcação', r.remarcacao);
+  if (r.reposicao) secao(r.reposicao_titulo || 'Adicional de tempo (reposição)', r.reposicao);
   secao(r.semanal ? 'Assunto das aulas' : 'Assunto da aula', r.assunto);
   secao('Desenvolvimento', r.desenvolvimento);
   secao('Desempenho', r.desempenho);

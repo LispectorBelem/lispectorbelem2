@@ -12,7 +12,12 @@ const { db } = require('../src/db');
 const app = require('../src/server');
 
 let server, base;
-test.before(async () => { await criarDemo(); await new Promise(ok => { server = app.listen(0, () => { base = `http://127.0.0.1:${server.address().port}`; ok(); }); }); });
+// Todos os professores da demonstração com disponibilidade ampla (sem ela, não dá para agendar)
+async function dispoAmpla() {
+  const profs = await db.all("SELECT id FROM users WHERE role = 'professor'");
+  for (const p of profs) for (let d = 0; d < 7; d++) await db.run("INSERT INTO disponibilidades (professor_id, dia_semana, hora_inicio, hora_fim, tipo) VALUES (?, ?, '06:00', '23:00', 'disponivel')", p.id, d);
+}
+test.before(async () => { await criarDemo(); await dispoAmpla(); await new Promise(ok => { server = app.listen(0, () => { base = `http://127.0.0.1:${server.address().port}`; ok(); }); }); });
 test.after(() => { server.close(); fs.rmSync(dir, { recursive: true, force: true }); });
 
 async function entrar(username) {
@@ -185,29 +190,42 @@ test('contracheque e financeiro', async () => {
   assert.ok(fin.includes('Entradas do mês, por forma') && fin.includes('<svg'));
 });
 
-test('prazo semanal: depois de sábado só entrega com liberação, e o atraso fica registrado', async () => {
+test('prazo semanal: atrasado libera segunda 10h, coordenação marca realizada e o valor do professor fica retido', async () => {
+  const S = require('../src/services'); const U = require('../src/util');
   const adriano = await entrar('adriano');
-  const aula = await novaAula(await vJulia(), '2026-11-10', '16:00', '17:00'); // prazo era sábado 14/11
-  const dados = { aula_id: aula, hora_inicio: '16:00', hora_fim: '17:00', assunto: 'a', desenvolvimento: 'b', desempenho: 'c' };
-  const bloqueado = await adriano.post('/professor/relatorios/novo', dados);
-  assert.ok((await bloqueado.text()).includes('Prazo de entrega encerrado'));
-  assert.equal((await db.get('SELECT COUNT(*) n FROM relatorios WHERE aula_id = ?', aula)).n, 0);
-  await adriano.post('/professor/liberacoes', { aula_id: aula, motivo: 'Fiquei doente.' });
-  const lib = await db.get('SELECT * FROM liberacoes WHERE aula_id = ?', aula);
-  assert.equal(lib.situacao, 'pendente');
-  assert.equal(lib.prazo, '14/11/2026 às 14h');
+  const aula = await novaAula(await vJulia(), '2026-11-10', '16:00', '17:00'); // prazo era sábado 14/11 às 14h
+  const ob = await S.obterAula(aula);
+  assert.equal((await S.prazoDaAula(ob, U.instanteBelem('2026-11-14', 13, 0))).podeEntregar, true);
+  assert.equal((await S.prazoDaAula(ob, U.instanteBelem('2026-11-15', 12, 0))).podeEntregar, false, 'domingo: bloqueado');
+  assert.equal((await S.prazoDaAula(ob, U.instanteBelem('2026-11-16', 10, 1))).podeEntregar, true, 'segunda 10h: liberado');
+  // a coordenação vê o atraso e marca a aula como realizada (vai para o extrato dos pais)
   const adm = await entrar('admin');
-  assert.ok((await (await adm.req('/adm/atrasos')).text()).includes('Fiquei doente.'));
-  await adm.post(`/adm/atrasos/${lib.id}`, { decisao: 'aprovar', resposta: 'Ok, melhoras.' });
+  assert.ok((await (await adm.req('/adm/atrasos')).text()).includes('10/11/2026'));
+  const avisosAntes = (await db.get('SELECT COUNT(*) n FROM avisos WHERE user_id = ?', ob.professor_id)).n;
+  await adm.post(`/adm/atrasos/${aula}/realizada`, {});
+  const cob = await db.get("SELECT * FROM relatorios WHERE tipo = 'atraso' AND cobra_aula_id = ?", aula);
+  assert.ok(cob && cob.valor_responsavel > 0 && cob.valor_professor === 0);
+  assert.equal((await db.get('SELECT COUNT(*) n FROM avisos WHERE user_id = ?', ob.professor_id)).n, avisosAntes, 'sem aviso ao professor');
+  // o professor entrega depois: fica atrasado, retido e liberado no dia 10
+  const dados = { aula_id: aula, hora_inicio: '16:00', hora_fim: '17:00', assunto: 'a', desenvolvimento: 'b', desempenho: 'c' };
   const r = await adriano.post('/professor/relatorios/novo', dados);
   assert.match(r.headers.get('location') || '', /\/revisar$/);
   const rel = await db.get('SELECT id FROM relatorios WHERE aula_id = ?', aula);
   await adriano.post(`/professor/relatorios/${rel.id}/enviar`, {});
-  const x = await db.get('SELECT situacao, atrasado FROM relatorios WHERE id = ?', rel.id);
+  const x = await db.get('SELECT * FROM relatorios WHERE id = ?', rel.id);
   assert.equal(x.situacao, 'enviado');
   assert.equal(x.atrasado, 1);
+  assert.equal(x.retido, 1);
+  assert.match(x.liberado_em, /^\d{4}-\d{2}-10$/);
+  assert.equal((await db.get("SELECT COUNT(*) n FROM relatorios WHERE tipo = 'atraso' AND cobra_aula_id = ?", aula)).n, 0, 'cobrança passou para o relatório');
   const pg = await (await adriano.req('/professor/relatorios')).text();
-  assert.ok(pg.includes('Entregas fora do prazo: 1'));
+  assert.match(pg, /Entregas fora do prazo: [1-9]/);
+  assert.ok(pg.includes('Saldo liberado em ' + U.fmtData(x.liberado_em)));
+  // contracheque: o mês da aula desconta o retido; o mês da liberação soma
+  const cc = await S.contracheque(ob.professor_id, '2026-11');
+  assert.ok(cc.retido >= x.valor_professor);
+  const cc2 = await S.contracheque(ob.professor_id, x.liberado_em.slice(0, 7));
+  assert.ok(cc2.liberado >= x.valor_professor);
 });
 
 test('aula fixa: renova toda semana, confirma, suspende e reativa', async () => {
@@ -312,13 +330,11 @@ test('relatório semanal único: uma entrega para as aulas da semana, com reposi
   const prof = await id("SELECT user_id AS id FROM professores WHERE nome_completo = 'Adriano de Souza'");
   await adm.post('/adm/vinculos', { aluno_id: aluno, professor_id: prof, disciplina: 'Física', valor_hora_responsavel: '60', valor_hora_professor: '40', relatorio_semanal: '1' });
   const v = await id("SELECT id FROM vinculos WHERE disciplina = 'Física' AND relatorio_semanal = 1");
-  // 3 aulas de 1h na semana passada (seg, qua, sex)
-  const seg = U.addDays(U.semanaDe(U.hoje()).inicio, -7);
+  // 3 aulas de 1h há duas semanas (seg, qua, sex): o relatório atrasado já está liberado
+  const seg = U.addDays(U.semanaDe(U.hoje()).inicio, -14);
   const a1 = await novaAula(v, seg, '14:00', '15:00');
   const a2 = await novaAula(v, U.addDays(seg, 2), '14:00', '15:00');
   const a3 = await novaAula(v, U.addDays(seg, 4), '14:00', '15:00');
-  // o prazo da semana passada pode já ter passado: a coordenação libera
-  await db.run("INSERT INTO liberacoes (aula_id, professor_id, motivo, prazo, situacao) VALUES (?, ?, 'teste', 'x', 'aprovada')", a1, prof);
   const adriano = await entrar('adriano');
   const lista = await (await adriano.req('/professor/relatorios')).text();
   assert.ok(lista.includes('Escrever relatório da semana'));
@@ -326,22 +342,22 @@ test('relatório semanal único: uma entrega para as aulas da semana, com reposi
   const ind = await adriano.req('/professor/relatorios/novo?aula=' + a1);
   assert.match(ind.headers.get('location') || '', /\/professor\/relatorios\/semana\?aula=/);
   assert.ok((await (await adriano.req('/professor/relatorios/semana?aula=' + a1)).text()).includes('CH da semana pela agenda: 3h'));
-  // faltou na quarta: reposição com 2 aulas de 1h30 (seg e sex)
-  // campos repetidos (uma linha por aula dada)
+  // adicional de tempo: a aula de segunda durou 30 minutos a mais (datas vêm da agenda; só o horário muda)
   const html = await (await adriano.req('/conta/senha')).text();
   const token = html.match(/name="_csrf" value="([^"]+)"/)[1];
-  const corpo = new URLSearchParams([['_csrf', token], ['aula_id', String(a1)], ['reposicao_on', '1'], ['reposicao', 'Faltou na quarta; repus com duas aulas de 1h30.'],
-    ['r_data', seg], ['r_ini', '14:00'], ['r_fim', '15:30'], ['r_data', U.addDays(seg, 4)], ['r_ini', '14:00'], ['r_fim', '15:30'], ['r_data', ''], ['r_ini', ''], ['r_fim', ''],
+  const corpo = new URLSearchParams([['_csrf', token], ['aula_id', String(a1)], ['reposicao_on', '1'], ['reposicao', 'Segunda durou 30 minutos a mais.'],
+    ['r_ini', '14:00'], ['r_fim', '15:30'], ['r_ini', '14:00'], ['r_fim', '15:00'], ['r_ini', '14:00'], ['r_fim', '15:00'],
     ['assunto', 'cinemática'], ['desenvolvimento', 'exercícios'], ['desempenho', 'bom'], ['aulas_label', 'Aulas 01 a 03 do mês 11']]);
   const r2 = await adriano.req('/professor/relatorios/semana', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: corpo });
   assert.match(r2.headers.get('location') || '', /\/revisar$/);
   const rel = await db.get('SELECT * FROM relatorios WHERE semanal = 1 AND vinculo_id = ?', v);
-  assert.equal(rel.ch_minutos, 180);
-  assert.equal(rel.valor_responsavel, 180);
+  assert.equal(rel.ch_minutos, 210);
+  assert.equal(rel.valor_responsavel, 210);
+  assert.ok(/^Aulas \d{2}, \d{2} e \d{2} do mês \d{2}$/.test(rel.aulas_label), 'contagem calculada pelo site: ' + rel.aulas_label);
   assert.equal((await db.get('SELECT COUNT(*) n FROM aulas WHERE rel_semanal_id = ?', rel.id)).n, 3);
   // a semana não aparece mais como pendente e o PDF/visualização mostra a reposição
   assert.ok(!(await (await adriano.req('/professor/relatorios')).text()).includes('Escrever relatório da semana'));
-  assert.ok((await (await adriano.req(`/professor/relatorios/${rel.id}/revisar`)).text()).includes('Faltou na quarta'));
+  assert.ok((await (await adriano.req(`/professor/relatorios/${rel.id}/revisar`)).text()).includes('Segunda durou 30 minutos'));
   await adriano.post(`/professor/relatorios/${rel.id}/enviar`, {});
   assert.equal((await db.get('SELECT situacao FROM relatorios WHERE id = ?', rel.id)).situacao, 'aguardando');
   const pai = await entrar('pai.julia');
@@ -349,14 +365,14 @@ test('relatório semanal único: uma entrega para as aulas da semana, com reposi
   // coordenação devolve sem resposta: não deixa
   await adm.post(`/adm/reposicoes/${rel.id}`, { decisao: 'devolver' });
   assert.equal((await db.get('SELECT situacao FROM relatorios WHERE id = ?', rel.id)).situacao, 'aguardando');
-  assert.ok((await (await adm.req('/adm/reposicoes')).text()).includes('Faltou na quarta'));
+  assert.ok((await (await adm.req('/adm/reposicoes')).text()).includes('Segunda durou 30 minutos'));
   await adm.post(`/adm/reposicoes/${rel.id}`, { decisao: 'aprovar' });
   const fim = await db.get('SELECT situacao, reposicao_situacao FROM relatorios WHERE id = ?', rel.id);
   assert.equal(fim.situacao, 'enviado');
   assert.equal(fim.reposicao_situacao, 'aprovada');
   assert.equal((await db.get("SELECT COUNT(*) n FROM aulas WHERE rel_semanal_id = ? AND status = 'realizada'", rel.id)).n, 3);
   const ver = await (await pai.req(`/relatorios/${rel.id}`)).text();
-  assert.ok(ver.includes('RELATÓRIO SEMANAL') && ver.includes('aprovada pela coordenação'));
+  assert.ok(ver.includes('RELATÓRIO SEMANAL') && ver.includes('aprovado pela coordenação'));
   // no extrato dos pais, o valor da semana aparece uma vez só
   const ex = await S_extrato(seg);
   assert.equal(ex.linhas.filter(l => l.disciplina === 'Física' && l.valor > 0).length, 1);
@@ -394,6 +410,7 @@ test('aviso automático: aula remarcada pela coordenação vira aviso no site e 
   const ua = nc.createECDH('prime256v1'); ua.generateKeys();
   await db.run('INSERT INTO push_inscricoes (user_id, endpoint, p256dh, auth) VALUES (?, ?, ?, ?)', prof, `http://127.0.0.1:${falso.address().port}/push/x`, ua.getPublicKey().toString('base64url'), nc.randomBytes(16).toString('base64url'));
   const aula = await novaAula(await vJulia(), '2027-05-03', '10:00', '11:00');
+  await dispoAmpla();
   const adm = await entrar('admin');
   await adm.post(`/adm/aulas/${aula}`, { data: '2027-05-04', hora_inicio: '15:00', hora_fim: '16:00' });
   falso.close();
@@ -407,4 +424,145 @@ test('aviso automático: aula remarcada pela coordenação vira aviso no site e 
   const adriano = await entrar('adriano');
   assert.ok((await (await adriano.req('/professor/agenda')).text()).includes('Aula remarcada'));
   await db.run('DELETE FROM push_inscricoes WHERE user_id = ?', prof);
+});
+
+test('aula avulsa: aparece para o professor só até o relatório; choque de horário é bloqueado', async () => {
+  await dispoAmpla();
+  const adm = await entrar('admin');
+  const carla = await id("SELECT user_id AS id FROM professores WHERE nome_completo LIKE 'Carla%'");
+  const julia = await id("SELECT id FROM alunos WHERE nome = 'Júlia Alves'");
+  const dia = '2027-06-07'; // segunda
+  await adm.post('/adm/aulas', { vinculo_id: 'avulsa', av_aluno_id: julia, av_professor_id: carla, av_disciplina: 'Química', av_valor_responsavel: '70', av_valor_professor: '45', data: dia, hora_inicio: '09:00', hora_fim: '10:00', status: 'confirmada' });
+  const v = await db.get("SELECT * FROM vinculos WHERE professor_id = ? AND aluno_id = ? AND disciplina = 'Química'", carla, julia);
+  assert.equal(v.avulsa, 1);
+  const aula = await db.get('SELECT * FROM aulas WHERE vinculo_id = ?', v.id);
+  assert.ok(aula, 'aula avulsa criada');
+  // mesmo aluno com outro professor no mesmo horário: bloqueado
+  const antes = (await db.get('SELECT COUNT(*) n FROM aulas')).n;
+  await adm.post('/adm/aulas', { vinculo_id: await vJulia(), data: dia, hora_inicio: '09:30', hora_fim: '10:30', status: 'confirmada' });
+  // mesmo professor com outro aluno no mesmo horário: bloqueado
+  const vCarla = await id('SELECT id FROM vinculos WHERE professor_id = ? AND avulsa = 0 LIMIT 1', carla);
+  await adm.post('/adm/aulas', { vinculo_id: vCarla, data: dia, hora_inicio: '09:00', hora_fim: '10:00', status: 'confirmada' });
+  assert.equal((await db.get('SELECT COUNT(*) n FROM aulas')).n, antes, 'nenhuma aula em choque foi criada');
+  // aviso da aula nova com "Ciente" e "Recusar aula"; recusar avisa a coordenação na hora
+  const av = await db.get("SELECT * FROM avisos WHERE user_id = ? AND aulas IS NOT NULL ORDER BY id DESC LIMIT 1", carla);
+  assert.equal(String(av.aulas), String(aula.id));
+  const prof = await entrar('carla');
+  assert.ok((await (await prof.req('/professor/agenda')).text()).includes('Recusar aula'));
+  const adms = (await db.get("SELECT COUNT(*) n FROM avisos a JOIN users u ON u.id = a.user_id WHERE u.role = 'admin' AND a.titulo LIKE 'AULA RECUSADA%'")).n;
+  await prof.post(`/avisos/${av.id}/recusar`, { motivo: 'Estarei em prova.' });
+  assert.ok((await db.get('SELECT recusada_em FROM aulas WHERE id = ?', aula.id)).recusada_em);
+  assert.equal((await db.get("SELECT COUNT(*) n FROM avisos a JOIN users u ON u.id = a.user_id WHERE u.role = 'admin' AND a.titulo LIKE 'AULA RECUSADA%'")).n, adms + 1);
+  // a professora vê a aluna; depois do relatório (data passada) a aluna sai da lista
+  assert.ok((await (await prof.req('/professor/alunos')).text()).includes('Júlia Alves'));
+  const S = require('../src/services');
+  await db.run("UPDATE aulas SET data = '2026-11-02' WHERE id = ?", aula.id);
+  const rel = (await db.run(`INSERT INTO relatorios (vinculo_id, aula_id, professor_nome, aluno_nome, disciplina, data, hora_inicio, hora_fim, ch_minutos, valor_hora_responsavel, valor_hora_professor, valor_responsavel, valor_professor, situacao)
+    VALUES (?, ?, 'Carla', 'Júlia Alves', 'Química', '2026-11-02', '09:00', '10:00', 60, 70, 45, 70, 45, 'rascunho')`, v.id, aula.id)).lastInsertRowid;
+  await S.enviarRelatorio(await db.get('SELECT * FROM relatorios WHERE id = ?', rel));
+  assert.equal((await db.get('SELECT encerrado FROM vinculos WHERE id = ?', v.id)).encerrado, 1);
+});
+
+test('indisponível com bairro aparece em vermelho e bloqueia o agendamento', async () => {
+  const prof = await id("SELECT user_id AS id FROM professores WHERE nome_completo = 'Adriano de Souza'");
+  await db.run('DELETE FROM disponibilidades WHERE professor_id = ?', prof);
+  const adriano = await entrar('adriano');
+  await adriano.post('/professor/disponibilidade', { dia_semana: '2', hora_inicio: '08:00', hora_fim: '18:00', tipo: 'disponivel' });
+  await adriano.post('/professor/disponibilidade', { dia_semana: '2', hora_inicio: '14:00', hora_fim: '16:00', tipo: 'indisponivel' });
+  assert.equal((await db.get("SELECT COUNT(*) n FROM disponibilidades WHERE professor_id = ? AND tipo = 'indisponivel'", prof)).n, 0, 'sem bairro não salva');
+  await adriano.post('/professor/disponibilidade', { dia_semana: '2', hora_inicio: '14:00', hora_fim: '16:00', tipo: 'indisponivel', bairro: 'Marco' });
+  const adm = await entrar('admin');
+  const dia = '2027-06-08'; // terça
+  const pg = await (await adm.req('/adm/agenda?modo=dia&ref=' + dia)).text();
+  assert.ok(pg.includes('INDISPONÍVEL') && pg.includes('Marco'));
+  const antes = (await db.get('SELECT COUNT(*) n FROM aulas')).n;
+  await adm.post('/adm/aulas', { vinculo_id: await vJulia(), data: dia, hora_inicio: '15:00', hora_fim: '16:00', status: 'confirmada' });
+  await adm.post('/adm/aulas', { vinculo_id: await vJulia(), data: '2027-06-09', hora_inicio: '15:00', hora_fim: '16:00', status: 'confirmada' }); // quarta: sem disponibilidade
+  assert.equal((await db.get('SELECT COUNT(*) n FROM aulas')).n, antes, 'indisponível e sem disponibilidade não agendam');
+  await adm.post('/adm/aulas', { vinculo_id: await vJulia(), data: dia, hora_inicio: '10:00', hora_fim: '11:00', status: 'confirmada' });
+  assert.equal((await db.get('SELECT COUNT(*) n FROM aulas')).n, antes + 1, 'horário disponível agenda');
+  await dispoAmpla();
+});
+
+test('excluir aula, desconfirmar e tirar do contracheque/extrato: regras de aviso', async () => {
+  const adm = await entrar('admin');
+  const prof = await id("SELECT user_id AS id FROM professores WHERE nome_completo = 'Adriano de Souza'");
+  const n = async () => (await db.get('SELECT COUNT(*) n FROM avisos WHERE user_id = ?', prof)).n;
+  const aula = await novaAula(await vJulia(), '2027-07-05', '10:00', '11:00');
+  let k = await n();
+  await adm.post(`/adm/excluir/aula/${aula}`, {});
+  assert.equal(await n(), k, 'excluir não avisa');
+  const aula2 = await novaAula(await vJulia(), '2027-07-06', '10:00', '11:00');
+  await adm.post(`/adm/aulas/${aula2}/status`, { status: 'nao_confirmada' });
+  const av = await db.get('SELECT * FROM avisos WHERE user_id = ? ORDER BY id DESC LIMIT 1', prof);
+  assert.equal(av.titulo, 'Aula não confirmada');
+  assert.ok(av.texto.includes('aguarde mais informações'));
+  k = await n();
+  await adm.post(`/adm/aulas/${aula2}/status`, { status: 'confirmada' });
+  assert.equal(await n(), k, 'confirmar não avisa');
+  // tirar do contracheque e do extrato
+  const rel = await db.get("SELECT r.* FROM relatorios r WHERE r.professor_nome = 'Adriano de Souza' AND r.situacao = 'enviado' AND r.tipo = 'aula' LIMIT 1");
+  await adm.post(`/adm/relatorios/${rel.id}/incluir`, { onde: 'contracheque', valor: 'fora' });
+  await adm.post(`/adm/relatorios/${rel.id}/incluir`, { onde: 'extrato', valor: 'fora' });
+  const x = await db.get('SELECT fora_contracheque, fora_extrato FROM relatorios WHERE id = ?', rel.id);
+  assert.deepEqual([x.fora_contracheque, x.fora_extrato], [1, 1]);
+  const S = require('../src/services');
+  const cc = await S.contracheque(prof, rel.data.slice(0, 7));
+  assert.ok(!cc.linhas.some(l => l.id === rel.id));
+  await adm.post(`/adm/relatorios/${rel.id}/incluir`, { onde: 'contracheque', valor: 'dentro' });
+  assert.equal((await db.get('SELECT fora_contracheque FROM relatorios WHERE id = ?', rel.id)).fora_contracheque, 0);
+});
+
+test('contracheque: adiantamento desconta e o professor só vê no último dia do mês às 20h', async () => {
+  const S = require('../src/services'); const U = require('../src/util');
+  const adm = await entrar('admin');
+  const prof = await id("SELECT user_id AS id FROM professores WHERE nome_completo = 'Adriano de Souza'");
+  const mes = '2026-11';
+  const antes = await S.contracheque(prof, mes);
+  await adm.post('/adm/adiantamentos', { professor_id: prof, data: '2026-11-20', valor: '100', descricao: 'vale' });
+  const depois = await S.contracheque(prof, mes);
+  assert.equal(depois.adiantado - antes.adiantado, 100);
+  assert.equal(Math.round((antes.liquido - depois.liquido) * 100), 10000);
+  const adriano = await entrar('adriano');
+  const futuro = U.somarMes(U.hoje().slice(0, 7), 1);
+  assert.ok((await (await adriano.req('/professor/contracheque?mes=' + futuro)).text()).includes('fica disponível em'));
+  assert.ok(!(await (await adriano.req('/professor/contracheque?mes=' + mes)).text()).includes('fica disponível em'));
+  assert.ok((await (await adm.req(`/adm/contracheque/${prof}?mes=${futuro}`)).text()).includes('Adiantamento'), 'adm vê a qualquer hora');
+});
+
+test('agenda dos pais e do aluno: semana e mês em tabela', async () => {
+  const pai = await entrar('pai.julia');
+  const sem = await (await pai.req('/responsavel/agenda')).text();
+  assert.ok(sem.includes('Agenda semanal') && !sem.includes('>Dia</a>'));
+  const mes = await (await pai.req('/responsavel/agenda?modo=mes&ref=2027-06-01')).text();
+  assert.ok(mes.includes('Agenda do mês'));
+  assert.ok((mes.match(/<h3[^>]*>Semana de/g) || []).length >= 4, 'uma tabela por semana do mês');
+});
+
+test('rotinas automáticas: segunda avisa disponibilidade; sábado lembra e lista não entregues; uma vez só', async () => {
+  const { rodarRotinas } = require('../src/rotinas');
+  const U = require('../src/util');
+  const n = async t => (await db.get('SELECT COUNT(*) n FROM avisos WHERE titulo LIKE ?', t)).n;
+  const seg = U.instanteBelem('2027-08-02', 8, 5); // segunda 8h05
+  await rodarRotinas(seg);
+  const profs = (await db.get("SELECT COUNT(*) n FROM users WHERE role = 'professor'")).n;
+  assert.equal(await n('Revise sua disponibilidade%'), profs);
+  assert.ok((await db.get('SELECT COUNT(*) n FROM push_fila')).n > 0);
+  await rodarRotinas(U.instanteBelem('2027-08-02', 9, 0));
+  assert.equal(await n('Revise sua disponibilidade%'), profs, 'não repete no mesmo dia');
+  for (let i = 0; i < 10; i++) await rodarRotinas(U.instanteBelem('2027-08-02', 9, 1 + i));
+  assert.equal((await db.get('SELECT COUNT(*) n FROM push_fila')).n, 0, 'fila esvazia aos poucos');
+  // sábado: aula da semana sem relatório
+  const aula = await novaAula(await vJulia(), '2027-08-04', '10:00', '11:00');
+  await rodarRotinas(U.instanteBelem('2027-08-07', 13, 1));
+  assert.ok(await n('Relatórios: o prazo termina hoje às 14h') >= 1);
+  const av = await db.get("SELECT texto FROM avisos WHERE titulo LIKE 'Relatórios: o prazo termina hoje às 14h' ORDER BY id DESC LIMIT 1");
+  assert.ok(av.texto.includes('setembro'));
+  await rodarRotinas(U.instanteBelem('2027-08-07', 14, 1));
+  const adm = await db.get("SELECT a.texto FROM avisos a JOIN users u ON u.id = a.user_id WHERE u.role = 'admin' AND a.titulo LIKE 'Relatórios não entregues%' ORDER BY a.id DESC LIMIT 1");
+  assert.ok(adm && adm.texto.includes('Adriano de Souza'));
+  await rodarRotinas(U.instanteBelem('2027-08-09', 10, 1)); // 1ª: disponibilidade (uma rotina por minuto)
+  await rodarRotinas(U.instanteBelem('2027-08-09', 10, 2));
+  assert.ok(await n('RELATÓRIO EM ATRASO LIBERADO') >= 1);
+  await db.run('DELETE FROM aulas WHERE id = ?', aula);
 });

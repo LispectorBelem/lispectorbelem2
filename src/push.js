@@ -29,7 +29,16 @@ async function chavesVapid() {
 }
 async function chavePublica() { return (await chavesVapid()).publica; }
 
+const jwtCache = new Map(); // a assinatura vale 12h: reaproveita para não gastar processamento
 async function jwtVapid(endpoint, contato) {
+  const aud = new URL(endpoint).origin;
+  const c = jwtCache.get(aud + '|' + contato);
+  if (c && c.ate > Date.now()) return c.jwt;
+  const jwt = await novoJwt(endpoint, contato);
+  jwtCache.set(aud + '|' + contato, { jwt, ate: Date.now() + 6 * 3600 * 1000 });
+  return jwt;
+}
+async function novoJwt(endpoint, contato) {
   const { privada } = await chavesVapid();
   const cab = b64url(enc.encode(JSON.stringify({ typ: 'JWT', alg: 'ES256' })));
   const corpo = b64url(enc.encode(JSON.stringify({ aud: new URL(endpoint).origin, exp: Math.floor(Date.now() / 1000) + 12 * 3600, sub: contato })));

@@ -90,10 +90,50 @@ app.post('/push/teste', exigirLogin, async (req, res) => {
   res.json({ ok: n > 0, enviados: n });
 });
 
-app.post('/avisos/:id/ciente', exigirLogin, async (req, res) => {
-  await db.run("UPDATE avisos SET ciente_em = datetime('now','-3 hours') WHERE id = ? AND user_id = ?", req.params.id, req.user.id);
+const voltarAoReferer = (req, res) => {
   const volta = (req.get('referer') || '/').replace(/^https?:\/\/[^/]+/, '');
   res.redirect(/^\/[^/\\]/.test(volta) ? volta : '/');
+};
+// Aulas/fixa de um aviso que pertencem a este professor
+async function aulasDoAviso(av, profId) {
+  const ids = String(av.aulas || '').split(',').map(Number).filter(Boolean);
+  const aulas = ids.length ? await db.all(`SELECT a.id FROM aulas a JOIN vinculos v ON v.id = a.vinculo_id WHERE v.professor_id = ? AND a.id IN (${ids.map(() => '?').join(',')})`, profId, ...ids) : [];
+  const fixa = av.fixa_id ? await db.get('SELECT f.id FROM fixas f JOIN vinculos v ON v.id = f.vinculo_id WHERE f.id = ? AND v.professor_id = ?', av.fixa_id, profId) : null;
+  return { ids: aulas.map(a => a.id), fixa };
+}
+app.post('/avisos/:id/ciente', exigirLogin, async (req, res) => {
+  const av = await db.get('SELECT * FROM avisos WHERE id = ? AND user_id = ? AND ciente_em IS NULL', req.params.id, req.user.id);
+  if (av) {
+    await db.run("UPDATE avisos SET ciente_em = datetime('now','-3 hours') WHERE id = ?", av.id);
+    // Aula nova: "Ciente" fica registrado na agenda (a coordenação não recebe mensagem)
+    if (req.user.role === 'professor' && (av.aulas || av.fixa_id)) {
+      const { ids, fixa } = await aulasDoAviso(av, req.user.id);
+      if (ids.length) await db.run(`UPDATE aulas SET ciente_em = datetime('now','-3 hours') WHERE id IN (${ids.map(() => '?').join(',')})`, ...ids);
+      if (fixa) await db.batch([["UPDATE fixas SET ciente_em = datetime('now','-3 hours') WHERE id = ?", fixa.id],
+        ["UPDATE aulas SET ciente_em = datetime('now','-3 hours') WHERE fixa_id = ? AND ciente_em IS NULL", fixa.id]]);
+    }
+  }
+  voltarAoReferer(req, res);
+});
+// Professor recusa a aula nova: a coordenação recebe na hora (aviso no site + celular)
+app.post('/avisos/:id/recusar', exigirLogin, async (req, res) => {
+  const av = await db.get('SELECT * FROM avisos WHERE id = ? AND user_id = ? AND ciente_em IS NULL', req.params.id, req.user.id);
+  if (!av || req.user.role !== 'professor' || !(av.aulas || av.fixa_id)) return voltarAoReferer(req, res);
+  const motivo = String(req.body.motivo || '').trim().slice(0, 500);
+  const { ids, fixa } = await aulasDoAviso(av, req.user.id);
+  const itens = [["UPDATE avisos SET ciente_em = datetime('now','-3 hours') WHERE id = ?", av.id]];
+  if (ids.length) itens.push([`UPDATE aulas SET recusada_em = datetime('now','-3 hours'), recusa_motivo = ? WHERE id IN (${ids.map(() => '?').join(',')})`, motivo || null, ...ids]);
+  if (fixa) {
+    itens.push(["UPDATE fixas SET recusada_em = datetime('now','-3 hours'), recusa_motivo = ? WHERE id = ?", motivo || null, fixa.id]);
+    itens.push(["UPDATE aulas SET recusada_em = datetime('now','-3 hours'), recusa_motivo = ? WHERE fixa_id = ? AND data >= ? AND status <> 'cancelada'", motivo || null, fixa.id, U.hoje()]);
+  }
+  await db.batch(itens);
+  const prof = await db.get('SELECT nome_completo FROM professores WHERE user_id = ?', req.user.id);
+  const { avisarAdmins, origemDe } = require('./avisar');
+  await avisarAdmins(`AULA RECUSADA por ${prof ? prof.nome_completo : req.user.nome}`,
+    `${av.titulo}: ${av.texto}${motivo ? `\nMotivo: ${motivo}` : ''}\nVeja na Agenda e remarque com outro professor ou outro horário.`, origemDe(req), true, '/adm/agenda');
+  req.flash('ok', 'Aula recusada. A coordenação já foi avisada.');
+  voltarAoReferer(req, res);
 });
 
 const HOME = { admin: '/adm', professor: '/professor', responsavel: '/responsavel', aluno: '/aluno' };

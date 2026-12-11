@@ -235,3 +235,13 @@ tfoot td { font-weight: 700; background: #f8f9fc; }
 .aviso-whats { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; justify-content: space-between; background: #eafaf0; border: 1px solid #25d366; }
 .btn-whats { background: #25d366; color: #fff; border-color: #1ea952; }
 .btn-whats:hover { background: #1ea952; color: #fff; }
+/* Horário indisponível (vermelho) */
+.txt-indisp { color: var(--vermelho); }
+.planilha-dia td.pd-indisp { color: var(--vermelho); font-weight: 800; text-align: center; background: #fdf0f0; font-size: .85rem; }
+.planilha-dia td.pd-indisp small { display: block; font-weight: 500; color: #8a1c1c; }
+.planilha-dia td.pd-x { font-size: .8rem; }
+.legenda .pd-l-indisp::before { background: var(--vermelho); }
+.slot-indisp { background: #fdf0f0; border-left: 3px solid var(--vermelho); color: #8a1c1c; font-weight: 700; }
+.resumo-cc { max-width: 520px; margin-left: auto; }
+.resumo-cc td { padding: 6px 8px; border-bottom: 1px solid var(--borda); }
+.resumo-cc tr.total td { border-top: 2px solid var(--azul); font-size: 1.05rem; }

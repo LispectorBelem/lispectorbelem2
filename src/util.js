@@ -90,6 +90,18 @@ function podeCancelarForaDoPrazo(aula, ref = agora()) {
 // Prazo semanal de entrega dos relatórios: sábado da semana da aula, às 14h
 // (ou às 21h, se o professor tem aula no sábado). Aula de domingo vai para o sábado seguinte.
 function sabadoDaSemana(data) { const dow = parseDate(data).getUTCDay(); return addDays(data, (6 - dow + 7) % 7); }
+// Relatório em atraso: liberado automaticamente na segunda-feira seguinte ao prazo, às 10h
+function liberacaoAtraso(data) { return instanteBelem(addDays(sabadoDaSemana(data), 2), 10, 0, 0); }
+// Valor retido de relatório atrasado: liberado no dia 10 do mês seguinte ao da aula
+function dataLiberacaoRetido(data) { return somarMes(data.slice(0, 7), 1) + '-10'; }
+// Contracheque do mês: o professor vê a partir do último dia do mês às 20h
+function contrachequeLiberadoEm(mes) { const ult = addDays(somarMes(mes, 1) + '-01', -1); return instanteBelem(ult, 20, 0, 0); }
+// Texto de remarcação gravado na aula pela coordenação (vai sozinho para o relatório)
+function textoRemarcacao(a) {
+  if (!a || !a.orig_data) return null;
+  if (a.orig_data === a.data && a.orig_ini === a.hora_inicio && a.orig_fim === a.hora_fim) return null;
+  return `Aula remarcada de ${diaSemana(a.orig_data).toLowerCase()} ${fmtData(a.orig_data)} (${fmtHora(a.orig_ini)} às ${fmtHora(a.orig_fim)}) para ${diaSemana(a.data).toLowerCase()} ${fmtData(a.data)} (${fmtHora(a.hora_inicio)} às ${fmtHora(a.hora_fim)}).`;
+}
 function prazoRelatorio(data, temAulaNoSabado) { return instanteBelem(sabadoDaSemana(data), temAulaNoSabado ? 21 : 14, 0, 0); }
 function fmtInstante(d) { const b = new Date(d.getTime() - FUSO_MS); return `${pad(b.getUTCDate())}/${pad(b.getUTCMonth() + 1)}/${b.getUTCFullYear()} às ${b.getUTCHours()}h${b.getUTCMinutes() ? pad(b.getUTCMinutes()) : ''}`; }
 
@@ -152,5 +164,5 @@ const STATUS = {
 module.exports = {
   instanteBelem, DIAS, STATUS, pad, agora, agoraTexto, hoje, isoDate, parseDate, addDays, fmtData, fmtHora, fmtMoeda, diaSemana,
   minutos, chMinutos, fmtCH, valorPorCH, semanaDe, mesDe, prazoCancelamento, podeCancelar, textoPrazo, aulaTerminou,
-  podeCancelarForaDoPrazo, subtrairHorarios, icsData, icsTexto, linkGoogleAgenda, sabadoDaSemana, prazoRelatorio, fmtInstante, mesValido, somarMes, fmtMes, fmtMesCurto, FORMAS, situacaoAula, textoItens,
+  podeCancelarForaDoPrazo, subtrairHorarios, icsData, icsTexto, linkGoogleAgenda, sabadoDaSemana, prazoRelatorio, fmtInstante, mesValido, somarMes, fmtMes, fmtMesCurto, FORMAS, situacaoAula, textoItens, liberacaoAtraso, dataLiberacaoRetido, contrachequeLiberadoEm, textoRemarcacao,
 };

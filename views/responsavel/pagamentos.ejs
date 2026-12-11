@@ -32,7 +32,7 @@
   <div class="tabela-wrap"><table>
     <tr><th>Data</th><th>Aluno</th><th>Disciplina</th><th>Horário</th><th class="num">CH</th><th class="num">Valor (hora)</th><th class="num">Total</th><th>Situação</th></tr>
     <% for (const x of lista) { %>
-      <tr><td><%= U.fmtData(x.data) %></td><td><%= x.aluno_nome %></td><td><%= x.disciplina %><% if (x.tipo === 'falta') { %><br><small>Cancelada fora do prazo, sem atestado</small><% } %></td><td><%= x.hora_inicio %>–<%= x.hora_fim %></td>
+      <tr><td><%= U.fmtData(x.data) %></td><td><%= x.aluno_nome %></td><td><%= x.disciplina %><% if (x.tipo === 'falta') { %><br><small>Cancelada fora do prazo, sem atestado</small><% } else if (x.tipo === 'atraso') { %><br><small>Aula dada</small><% } %></td><td><%= x.hora_inicio %>–<%= x.hora_fim %></td>
         <td class="num"><%= U.fmtCH(x.ch_minutos) %></td><td class="num"><%= U.fmtMoeda(x.valor_hora_responsavel) %></td><td class="num"><%= U.fmtMoeda(x.valor_responsavel) %></td>
         <td><span class="tag <%= x.pago_responsavel ? 'tag-pago' : 'tag-aberto' %>"><%= x.pago_responsavel ? 'Pago' : 'Em aberto' %></span><% if (x.pago_responsavel && x.forma_pagamento) { %><br><small><%= U.FORMAS[x.forma_pagamento] %></small><% } %></td></tr>
     <% } %>

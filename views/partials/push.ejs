@@ -1,6 +1,6 @@
 <div class="cartao nao-imprimir" id="push-caixa" data-csrf="<%= csrf %>" data-compacto="<%= typeof compacto !== 'undefined' && compacto ? 1 : '' %>" style="border:2px solid var(--azul-2)">
   <h2 style="margin-top:0">🔔 Avisos no celular</h2>
-  <p>Receba uma notificação no celular sempre que uma aula sua for <strong>marcada, cancelada ou remarcada</strong>, mesmo com o site fechado. Faça isso uma vez em cada aparelho.</p>
+  <p><% if (typeof texto !== 'undefined' && texto) { %><%- texto %><% } else { %>Receba uma notificação no celular sempre que uma aula sua for <strong>marcada, cancelada ou remarcada</strong>, mesmo com o site fechado.<% } %> Faça isso uma vez em cada aparelho.</p>
   <p class="dica" id="push-msg">Carregando…</p>
   <div class="acoes">
     <button type="button" class="btn btn-pri" id="push-ativar" style="display:none">Ativar avisos no celular</button>

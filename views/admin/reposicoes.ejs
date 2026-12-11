@@ -1,6 +1,6 @@
 <%- include('../partials/topo', { titulo: 'Reposições' }) %>
-<h1>Reposições e mudanças de horário</h1>
-<div class="aviso aviso-info">Aqui chegam os relatórios semanais em que o professor informou reposição ou mudança de horário. O relatório só vale (e só entra nos valores) depois que você aprovar. Se devolver, o professor corrige e envia de novo.</div>
+<h1>Adicional de tempo (reposição)</h1>
+<div class="aviso aviso-info">Aqui chegam os relatórios em que o professor informou <strong>adicional de tempo</strong>. Você decide se aprova a CH. O relatório só vale (e só entra nos valores) depois que você aprovar. Se devolver, o professor corrige e envia de novo.</div>
 <div class="cartao">
   <h2 style="margin-top:0">Aguardando sua decisão (<%= pendentes.length %>)</h2>
   <% if (!pendentes.length) { %><p class="vazio">Nada para aprovar agora.</p><% } %>
@@ -30,7 +30,7 @@
   <h2 style="margin-top:0">Já decididas</h2>
   <% if (!historico.length) { %><p class="vazio">Nenhuma ainda.</p><% } else { %>
   <div class="tabela-wrap"><table>
-    <tr><th>Semana</th><th>Professor</th><th>Aluno</th><th>CH</th><th>Decisão</th><th></th></tr>
+    <tr><th>Data</th><th>Professor</th><th>Aluno</th><th>CH</th><th>Decisão</th><th></th></tr>
     <% for (const x of historico) { %>
       <tr><td><%= U.fmtData(x.data) %></td><td><%= x.professor_nome %></td><td><%= x.aluno_nome %></td><td><%= U.fmtCH(x.ch_minutos) %></td>
         <td><%= x.reposicao_situacao === 'aprovada' ? 'Aprovada' : 'Devolvida' %><% if (x.reposicao_resposta) { %><br><small><%= x.reposicao_resposta %></small><% } %></td>
