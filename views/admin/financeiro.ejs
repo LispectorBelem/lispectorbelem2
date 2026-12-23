@@ -1,14 +1,31 @@
 <%- include('../partials/topo', { titulo: 'Financeiro' }) %>
 <div class="cab">
-  <h1>Controle financeiro</h1>
-  <div class="nav-per"><a href="?mes=<%= U.somarMes(mes, -1) %>">‹</a><strong><%= U.fmtMes(mes) %></strong><a href="?mes=<%= U.somarMes(mes, 1) %>">›</a></div>
+  <div><h1 style="margin-bottom:2px">Financeiro e caixa</h1><small>Acompanhe recebimentos, repasses e o saldo do mês em um só lugar.</small></div>
+  <div class="acoes">
+    <a class="btn" href="?mes=<%= U.somarMes(mes, -1) %>"><%- I('agenda', 18) %> <%= U.fmtMes(U.somarMes(mes, -1)).split(' de ')[0].replace(/^./, c => c.toUpperCase()) %></a>
+    <span class="btn btn-pri"><%- I('agenda', 18) %> <%= U.fmtMes(mes).replace(/^./, c => c.toUpperCase()) %></span>
+    <a class="btn" href="?mes=<%= U.somarMes(mes, 1) %>" aria-label="Próximo mês">›</a>
+  </div>
 </div>
-<div class="grade">
-  <div class="kpi"><b><%= U.fmtMoeda(atual.entradas) %></b><span>Entrou no mês</span></div>
-  <div class="kpi"><b style="color:var(--vermelho)"><%= U.fmtMoeda(atual.saidas) %></b><span>Saiu no mês</span></div>
-  <div class="kpi"><b style="color:<%= atual.saldo >= 0 ? 'var(--ok)' : 'var(--vermelho)' %>"><%= U.fmtMoeda(atual.saldo) %></b><span>Saldo do mês</span></div>
-  <div class="kpi"><b><% if (atual.crescimento === null) { %>–<% } else { %><span class="<%= atual.crescimento >= 0 ? 'cresce' : 'cai' %>"><%= atual.crescimento >= 0 ? '▲' : '▼' %> <%= Math.abs(atual.crescimento * 100).toFixed(0) %>%</span><% } %></b><span>Entradas em relação ao mês anterior</span></div>
+<div class="grade kpis">
+  <div class="kpi"><span class="kpi-rot">Recebido</span><b><%= U.fmtMoeda(atual.entradas) %></b><span class="kpi-pe"><%- I('dinheiro', 16) %> entrou em <%= U.fmtMes(mes).split(' de ')[0] %></span></div>
+  <div class="kpi k-ciano"><span class="kpi-rot">A receber</span><b><%= U.fmtMoeda(pendente.receber) %></b><span class="kpi-pe"><%- I('relogio', 16) %> dos pais (em aberto)</span></div>
+  <div class="kpi k-escuro"><span class="kpi-rot">Repassado</span><b><%= U.fmtMoeda(atual.repasses) %></b><span class="kpi-pe"><%- I('check', 16) %> aos professores no mês</span></div>
+  <div class="kpi k-vermelho"><span class="kpi-rot">A repassar</span><b><%= U.fmtMoeda(pendente.pagar) %></b><span class="kpi-pe"><%- I('relogio', 16) %> pendente</span></div>
 </div>
+<section class="hero" style="min-height:0">
+  <div class="hero-txt" style="max-width:none">
+    <span class="sobretitulo">Caixa de <%= U.fmtMes(mes) %></span>
+    <h2 style="color:#fff;margin:6px 0 0;font-size:1.3rem">Saldo do mês</h2>
+    <h1 style="margin:2px 0 6px"><%= U.fmtMoeda(atual.saldo) %></h1>
+    <p>Entradas <%= U.fmtMoeda(atual.entradas) %> · Saídas <%= U.fmtMoeda(atual.saidas) %><% if (atual.crescimento !== null) { %> · Entradas <%= atual.crescimento >= 0 ? '▲' : '▼' %> <%= Math.abs(atual.crescimento * 100).toFixed(0) %>% em relação ao mês anterior<% } %></p>
+    <div class="acoes">
+      <a class="btn btn-ver" href="#lancar" onclick="document.querySelector('#lancar select[name=tipo]').value='entrada'"><%- I('mais', 18) %> Lançar entrada</a>
+      <a class="btn" href="#lancar" onclick="document.querySelector('#lancar select[name=tipo]').value='saida'">— Lançar saída</a>
+      <a class="btn" style="background:transparent;color:#fff;border-color:rgba(255,255,255,.5)" href="#lancar"><%- I('menu', 18) %> Ver lançamentos</a>
+    </div>
+  </div>
+</section>
 <div class="dois">
   <div class="cartao">
     <h2 style="margin-top:0">Entradas do mês, por forma</h2>
@@ -62,7 +79,7 @@
   </table></div>
 </div>
 
-<div class="cartao">
+<div class="cartao" id="lancar">
   <h2 style="margin-top:0">Outras entradas e saídas do mês</h2>
   <p class="dica">Os pagamentos das aulas entram aqui sozinhos quando você dá baixa. Use este quadro para o resto (ex.: aluguel, material, outra receita).</p>
   <form method="post" action="/adm/lancamentos" class="linha" style="align-items:end">

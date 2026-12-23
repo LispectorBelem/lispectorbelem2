@@ -51,6 +51,7 @@ app.use(async (req, res, next) => {
   // Páginas com dados pessoais não ficam guardadas no navegador nem em caches
   res.set('Cache-Control', 'no-store');
   res.locals.U = U;
+  res.locals.I = require('./icones');
   res.locals.path = req.path;
   const numero = await getConfig('whatsapp_numero');
   const mensagem = await getConfig('whatsapp_mensagem');
@@ -136,7 +137,9 @@ app.post('/avisos/:id/recusar', exigirLogin, async (req, res) => {
   voltarAoReferer(req, res);
 });
 
-const HOME = { admin: '/adm', professor: '/professor', responsavel: '/responsavel', aluno: '/aluno' };
+const HOME = { admin: '/adm', professor: '/professor' };
+// Só a gestão e os professores entram no site. Pais e alunos ficam apenas no cadastro.
+const PODE_ENTRAR = ['admin', 'professor'];
 
 // ---------- Login ----------
 app.get('/', (req, res) => res.redirect(req.user ? HOME[req.user.role] : '/login'));
@@ -169,6 +172,7 @@ app.post('/login', async (req, res) => {
   const chaves = ['ip:' + (req.get('cf-connecting-ip') || req.ip), 'u:' + username.toLowerCase()];
   if (await bloqueado(chaves)) return res.status(429).render('login', { erro: 'Muitas tentativas erradas. Por segurança, o acesso foi bloqueado por 15 minutos.', username: '' });
   const u = (await db.get('SELECT * FROM users WHERE username = ?', username));
+  if (u && !PODE_ENTRAR.includes(u.role)) return res.status(403).render('login', { erro: 'O acesso ao site é só para a gestão e os professores.', username: '' });
   if (!u || !await conferir(String(req.body.password || ''), u.password_hash)) {
     await registrarErro(chaves[0], LIMITES.ip);
     await registrarErro(chaves[1], LIMITES.usuario);
@@ -264,8 +268,6 @@ app.get('/calendario/:arquivo', async (req, res) => {
 // ---------- Portais ----------
 app.use('/adm', require('./routes/admin'));
 app.use('/professor', require('./routes/professor'));
-app.use('/responsavel', require('./routes/responsavel'));
-app.use('/aluno', require('./routes/aluno'));
 
 app.use((req, res) => res.status(404).render('erro', { titulo: 'Página não encontrada', mensagem: '' }));
 app.use((err, req, res, next) => {

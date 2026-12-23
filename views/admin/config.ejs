@@ -1,5 +1,5 @@
 <%- include('../partials/topo', { titulo: 'Configurações' }) %>
-<h1>Configurações</h1>
+<div class="cab"><div class="titulo-pg"><span class="ic-caixa"><%- I('config', 26) %></span><div><h1>Configurações</h1><small>Ajustes da organização</small></div></div></div>
 <form method="post" action="/adm/config" class="cartao" style="max-width:640px">
   <input type="hidden" name="_csrf" value="<%= csrf %>">
   <h2 style="margin-top:0">Página de Solicitações (responsáveis)</h2>

@@ -1,5 +1,5 @@
 <%- include('../partials/topo', { titulo: 'Saldo' }) %>
-<h1>Saldo</h1>
+<div class="cab"><div class="titulo-pg"><span class="ic-caixa"><%- I('financeiro', 26) %></span><div><h1>Saldo</h1><small>Valores do mês e contracheque</small></div></div></div>
 <div class="grade">
   <div class="kpi"><b><%= U.fmtMoeda(geral.a_receber) %></b><span>A receber (todos os meses)</span></div>
   <div class="kpi"><b><%= U.fmtMoeda(geral.recebido) %></b><span>Já recebido</span></div>

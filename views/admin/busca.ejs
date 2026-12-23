@@ -1,0 +1,19 @@
+<%- include('../partials/topo', { titulo: 'Busca', q }) %>
+<div class="cab"><div class="titulo-pg"><span class="ic-caixa"><%- I('busca', 26) %></span><div><h1>Busca</h1><small><%= vazio ? 'Digite pelo menos 2 letras no campo de busca.' : 'Resultados para "' + q + '"' %></small></div></div></div>
+<% if (!vazio) { %>
+<div class="dois">
+  <div class="cartao"><div class="cartao-cab"><h2><%- I('alunos', 22) %>Alunos (<%= alunos.length %>)</h2></div>
+    <% if (!alunos.length) { %><p class="vazio">Nenhum aluno encontrado.</p><% } %>
+    <% for (const a of alunos) { %><a class="resultado" href="/adm/alunos/<%= a.id %>"><span class="avatar"><%- I('alunos', 18) %></span><span><b><%= a.nome %></b><br><small><%= a.ano_serie || '' %> · Responsável: <%= a.resp_nome %></small></span></a><% } %>
+  </div>
+  <div class="cartao"><div class="cartao-cab"><h2><%- I('professores', 22) %>Professores (<%= professores.length %>)</h2></div>
+    <% if (!professores.length) { %><p class="vazio">Nenhum professor encontrado.</p><% } %>
+    <% for (const p of professores) { %><a class="resultado" href="/adm/professores/<%= p.id %>"><span class="avatar"><%- I('professores', 18) %></span><span><b><%= p.nome_completo %></b><br><small><%= p.disciplinas || '' %></small></span></a><% } %>
+  </div>
+  <div class="cartao"><div class="cartao-cab"><h2><%- I('pais', 22) %>Pais e responsáveis (<%= pais.length %>)</h2></div>
+    <% if (!pais.length) { %><p class="vazio">Nenhum responsável encontrado.</p><% } %>
+    <% for (const u of pais) { %><a class="resultado" href="/adm/responsaveis/<%= u.id %>"><span class="avatar"><%- I('pais', 18) %></span><span><b><%= u.nome %></b><br><small><%= u.telefone || '' %></small></span></a><% } %>
+  </div>
+</div>
+<% } %>
+<%- include('../partials/rodape') %>

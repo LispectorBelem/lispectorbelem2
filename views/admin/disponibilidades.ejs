@@ -1,5 +1,5 @@
 <%- include('../partials/topo', { titulo: 'Disponibilidades' }) %>
-<h1>Disponibilidade dos professores</h1>
+<div class="cab"><div class="titulo-pg"><span class="ic-caixa"><%- I('relogio', 26) %></span><div><h1>Disponibilidade dos professores</h1><small>Horários livres, ocupados e indisponíveis</small></div></div></div>
 <form method="get" class="acoes" style="margin-bottom:14px">
   <input type="hidden" name="ref" value="<%= sem.inicio %>">
   <select name="professor" onchange="this.form.submit()" style="max-width:320px"><option value="">Todos os professores</option>

@@ -1,5 +1,6 @@
 <%- include('../partials/topo', { titulo: 'Atestados' }) %>
-<h1>Atestados recebidos</h1>
+<div class="cab"><div class="titulo-pg"><span class="ic-caixa"><%- I('doc', 26) %></span><div><h1>Atestados recebidos</h1><small>Acompanhe relatórios, atrasos e situações que precisam de decisão.</small></div></div></div>
+<%- include('../partials/abas-pend', { aba: 'atestados' }) %>
 <div class="cartao">
 <% if (!lista.length) { %><p class="vazio">Nenhum atestado recebido.</p><% } else { %>
 <div class="tabela-wrap"><table>

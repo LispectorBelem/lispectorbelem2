@@ -1,0 +1,30 @@
+<%- include('../partials/topo', { titulo: 'Pendências' }) %>
+<div class="cab"><div class="titulo-pg"><span class="ic-caixa"><%- I('pendencias', 26) %></span><div><h1>Relatórios e pendências</h1><small>Situações que precisam da sua decisão.</small></div></div></div>
+<%- include('../partials/abas-pend', { pend, aba: '' }) %>
+<div class="dois">
+  <div class="cartao">
+    <div class="cartao-cab"><h2><%- I('relogio', 22) %>Relatórios atrasados</h2><a class="link-seta" href="/adm/atrasos">Abrir <%- I('seta', 18) %></a></div>
+    <% if (!atrasos.length) { %><p class="vazio">Nenhum relatório atrasado.</p><% } else { %><ul class="lista-aulas">
+      <% for (const a of atrasos) { %><li><span class="hora"><%= U.fmtData(a.data).slice(0,5) %></span><span class="oque"><b><%= a.professor_nome %></b><small><%= a.aluno_nome %> · <%= a.disciplina %> · prazo era <%= U.fmtInstante(a.prazo) %></small></span></li><% } %>
+    </ul><% } %>
+  </div>
+  <div class="cartao">
+    <div class="cartao-cab"><h2><%- I('cancelar', 22) %>Cancelamentos fora do prazo</h2><a class="link-seta" href="/adm/cancelamentos">Abrir <%- I('seta', 18) %></a></div>
+    <% if (!cancelamentos.length) { %><p class="vazio">Nada para decidir.</p><% } else { %><ul class="lista-aulas">
+      <% for (const a of cancelamentos) { %><li><span class="hora"><%= U.fmtData(a.data).slice(0,5) %></span><span class="oque"><b><%= a.aluno_nome %></b><small><%= a.disciplina %> · <%= a.professor_nome %> · <%= a.hora_inicio %></small></span></li><% } %>
+    </ul><% } %>
+  </div>
+  <div class="cartao">
+    <div class="cartao-cab"><h2><%- I('repor', 22) %>Reposições para aprovar</h2><a class="link-seta" href="/adm/reposicoes">Abrir <%- I('seta', 18) %></a></div>
+    <% if (!reposicoes.length) { %><p class="vazio">Nada para aprovar.</p><% } else { %><ul class="lista-aulas">
+      <% for (const r of reposicoes) { %><li><span class="hora"><%= U.fmtData(r.data).slice(0,5) %></span><span class="oque"><b><%= r.professor_nome %></b><small><%= r.aluno_nome %> · CH <%= U.fmtCH(r.ch_minutos) %></small></span></li><% } %>
+    </ul><% } %>
+  </div>
+  <div class="cartao">
+    <div class="cartao-cab"><h2><%- I('doc', 22) %>Atestados recentes</h2><a class="link-seta" href="/adm/atestados">Abrir <%- I('seta', 18) %></a></div>
+    <% if (!atestados.length) { %><p class="vazio">Nenhum atestado nos últimos 7 dias.</p><% } else { %><ul class="lista-aulas">
+      <% for (const a of atestados) { %><li><span class="hora"><%= U.fmtData(a.criado_em.slice(0,10)).slice(0,5) %></span><span class="oque"><b><%= a.enviado_por %></b><small><%= a.descricao || 'Atestado' %></small></span><a class="btn btn-peq" href="/arquivos/atestado/<%= a.id %>" target="_blank" rel="noopener">Ver</a></li><% } %>
+    </ul><% } %>
+  </div>
+</div>
+<%- include('../partials/rodape') %>

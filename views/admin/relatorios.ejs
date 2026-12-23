@@ -1,5 +1,6 @@
 <%- include('../partials/topo', { titulo: 'Relatórios' }) %>
-<h1>Relatórios de aula</h1>
+<div class="cab"><div class="titulo-pg"><span class="ic-caixa"><%- I('doc', 26) %></span><div><h1>Relatórios e pendências</h1><small>Acompanhe relatórios, atrasos e situações que precisam de decisão.</small></div></div></div>
+<%- include('../partials/abas-pend', { aba: 'relatorios' }) %>
 <form method="get" class="cartao linha" style="align-items:end">
   <label>Professor<select name="professor"><option value="">Todos</option><% for (const p of professores) { %><option value="<%= p.id %>" <%= Number(query.professor) === p.id ? 'selected' : '' %>><%= p.nome_completo %></option><% } %></select></label>
   <label>Aluno<select name="aluno"><option value="">Todos</option><% for (const a of alunos) { %><option value="<%= a.id %>" <%= Number(query.aluno) === a.id ? 'selected' : '' %>><%= a.nome %></option><% } %></select></label>

@@ -1,5 +1,5 @@
 <%- include('../partials/topo', { titulo: 'Meus alunos' }) %>
-<h1>Meus alunos</h1>
+<div class="cab"><div class="titulo-pg"><span class="ic-caixa"><%- I('alunos', 26) %></span><div><h1>Meus alunos</h1><small>Alunos vinculados a você</small></div></div></div>
 <div class="cartao">
 <% if (!alunos.length) { %><p class="vazio">Nenhum aluno vinculado a você ainda.</p><% } else { %>
 <div class="tabela-wrap"><table>

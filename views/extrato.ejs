@@ -1,10 +1,10 @@
 <%- include('partials/topo', { titulo: 'Extrato do mês' }) %>
 <div class="cab nao-imprimir">
-  <h1>Extrato do mês</h1>
+  <div><h1>Extrato dos pais</h1><small><a href="/adm/responsaveis/<%= resp.id %>"><%= resp.nome %></a></small></div>
   <div class="acoes">
     <div class="nav-per"><a href="<%= base %>mes=<%= U.somarMes(mes, -1) %>">‹</a><strong><%= mes.slice(5) %>/<%= mes.slice(0,4) %></strong><a href="<%= base %>mes=<%= U.somarMes(mes, 1) %>">›</a></div>
     <button type="button" class="btn btn-pri" onclick="window.print()">Imprimir / salvar em PDF</button>
-    <% if (admin && typeof linkWhats !== 'undefined' && linkWhats) { %><a class="btn" href="<%= linkWhats %>" target="_blank" rel="noopener">Avisar pelo WhatsApp</a><% } %>
+    <% if (linkWhats) { %><a class="btn btn-whats-peq" href="<%= linkWhats %>" target="_blank" rel="noopener">Enviar resumo no WhatsApp</a><% } %>
   </div>
 </div>
 <div class="doc">
@@ -14,14 +14,70 @@
   </div>
   <% if (!ex.linhas.length) { %><p class="vazio">Nenhuma aula neste mês.</p><% } else { %>
   <div class="tabela-wrap"><table>
-    <tr><th>Data</th><th>Horário</th><th>Aluno</th><th>Disciplina</th><th>Professor(a)</th><th>Situação</th><th class="num">Valor cobrado</th></tr>
+    <tr><th>Data</th><th>Horário</th><th>Aluno</th><th>Disciplina</th><th>Professor(a)</th><th>Situação</th><th class="num">Valor cobrado</th><th class="nao-imprimir"></th></tr>
     <% for (const l of ex.linhas) { %>
       <tr><td><%= U.diaSemana(l.data).slice(0,3) %>, <%= U.fmtData(l.data) %></td><td><%= l.hora_inicio %>–<%= l.hora_fim %></td><td><%= l.aluno_nome %></td><td><%= l.disciplina %></td><td><%= l.professor_nome %></td>
-        <td><%= l.situacao %></td><td class="num"><%= l.cobrada ? U.fmtMoeda(l.valor) + (l.pago ? ' (pago)' : '') : '–' %></td></tr>
+        <td><%= l.situacao %></td><td class="num"><%= l.cobrada ? U.fmtMoeda(l.valor) + (l.pago ? ' (pago)' : '') : '–' %></td>
+        <td class="nao-imprimir"><% if (l.rel_id) { %>
+          <details class="corrigir"><summary class="btn btn-peq">Corrigir</summary>
+            <form method="post" action="/adm/extrato/<%= resp.id %>/linha/<%= l.rel_id %>">
+              <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="mes" value="<%= mes %>">
+              <label>Novo valor (R$)<input name="valor" inputmode="decimal" value="<%= String(l.valor).replace('.', ',') %>"></label>
+              <label>Motivo da correção<input name="motivo" required placeholder="Ex.: erro na hora do lançamento"></label>
+              <div class="acoes">
+                <button class="btn btn-peq btn-pri" name="acao" value="valor">Salvar valor</button>
+                <button class="btn btn-peq" name="acao" value="recalcular" title="Usa o valor por hora que está hoje no cadastro do aluno">Recalcular pelo valor atual</button>
+                <button class="btn btn-peq btn-perigo" name="acao" value="excluir">Excluir do extrato</button>
+              </div>
+            </form>
+          </details>
+        <% } %></td></tr>
     <% } %>
   </table></div>
-  <div class="doc-total"><span>Total cobrado: <b><%= U.fmtMoeda(ex.cobrado) %></b></span><span>Pago: <b><%= U.fmtMoeda(ex.pago) %></b></span><span>Em aberto: <b><%= U.fmtMoeda(ex.aberto) %></b></span></div>
   <% } %>
+  <% if (ex.pagamentos.length) { %>
+  <h3>Pagamentos recebidos</h3>
+  <div class="tabela-wrap"><table>
+    <tr><th>Data</th><th>Forma</th><th>Observação</th><th class="num">Valor</th><th class="nao-imprimir"></th></tr>
+    <% for (const p of ex.pagamentos) { %>
+      <tr><td><%= U.fmtData(p.data) %></td><td><%= U.FORMAS[p.forma] || p.forma || '' %></td><td><%= p.obs || '' %></td><td class="num"><%= U.fmtMoeda(p.valor) %></td>
+        <td class="nao-imprimir"><details class="corrigir"><summary class="btn btn-peq btn-perigo">Excluir</summary>
+          <form method="post" action="/adm/extrato/<%= resp.id %>/pagamento/<%= p.id %>/excluir"><input type="hidden" name="_csrf" value="<%= csrf %>">
+            <label>Motivo<input name="motivo" required placeholder="Ex.: lançado em duplicidade"></label><button class="btn btn-peq btn-perigo">Excluir pagamento</button></form></details></td></tr>
+    <% } %>
+  </table></div>
+  <% } %>
+  <div class="doc-total"><span>Total cobrado: <b><%= U.fmtMoeda(ex.cobrado) %></b></span><span>Pago: <b><%= U.fmtMoeda(ex.pago) %></b></span><span>Em aberto: <b><%= U.fmtMoeda(ex.aberto) %></b></span><% if (ex.credito) { %><span>Crédito: <b><%= U.fmtMoeda(ex.credito) %></b></span><% } %></div>
   <p class="dica" style="margin-top:16px">Regra: cancelamento sem custo até as 12h do dia (aulas à tarde) ou até o dia anterior (aulas pela manhã). Aulas canceladas fora do prazo e sem atestado médico são cobradas como aula dada. Com atestado, a aula é remarcada e não é cobrada.</p>
+</div>
+
+<div class="dois nao-imprimir">
+  <form method="post" action="/adm/extrato/<%= resp.id %>/pagamento" class="cartao">
+    <input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="mes" value="<%= mes %>">
+    <h2 style="margin-top:0">Registrar pagamento</h2>
+    <p class="dica">Use quando o responsável pagar <strong>uma parte</strong> (ex.: metade) ou <strong>tudo</strong>. O saldo em aberto é recalculado na hora.</p>
+    <div class="linha">
+      <label>Valor pago (R$)<input name="valor" inputmode="decimal" required placeholder="<%= ex.aberto ? String(ex.aberto).replace('.', ',') : '0,00' %>"></label>
+      <label>Data<input type="date" name="data" value="<%= U.hoje() %>" required></label>
+      <label>Forma<select name="forma"><% for (const [k, v] of Object.entries(U.FORMAS)) { %><option value="<%= k %>"><%= v %></option><% } %></select></label>
+    </div>
+    <label>Observação (opcional)<input name="obs" placeholder="Ex.: metade do mês"></label>
+    <div class="acoes"><button class="btn btn-pri">Registrar pagamento</button>
+      <% if (ex.aberto > 0) { %><button type="button" class="btn" onclick="this.form.valor.value='<%= String(ex.aberto).replace('.', ',') %>'">Pagou tudo (<%= U.fmtMoeda(ex.aberto) %>)</button>
+      <button type="button" class="btn" onclick="this.form.valor.value='<%= String(Math.round(ex.aberto * 50) / 100).replace('.', ',') %>'">Pagou metade</button><% } %></div>
+  </form>
+  <div class="cartao">
+    <h2 style="margin-top:0">Correções deste mês</h2>
+    <% if (removidos.length) { %>
+      <h3>Itens excluídos do extrato</h3>
+      <table><% for (const r of removidos) { %><tr><td><%= U.fmtData(r.data) %> · <%= r.aluno_nome %> (<%= r.disciplina %>)</td><td class="num"><%= U.fmtMoeda(r.valor_responsavel) %></td>
+        <td><form method="post" action="/adm/extrato/<%= resp.id %>/linha/<%= r.id %>" class="acoes"><input type="hidden" name="_csrf" value="<%= csrf %>"><input type="hidden" name="acao" value="voltar">
+          <input name="motivo" required placeholder="Motivo" style="width:140px;margin:0"><button class="btn btn-peq">Colocar de volta</button></form></td></tr><% } %></table>
+    <% } %>
+    <% if (!ajustes.length) { %><p class="vazio">Nenhuma correção neste mês.</p><% } else { %>
+      <h3>Histórico</h3>
+      <ul class="historico"><% for (const a of ajustes) { %><li><small><%= U.fmtData(a.criado_em.slice(0,10)) %> <%= a.criado_em.slice(11,16) %></small><br><%= a.descricao %><br><small>Motivo: <%= a.motivo %></small></li><% } %></ul>
+    <% } %>
+  </div>
 </div>
 <%- include('partials/rodape') %>

@@ -1,0 +1,7 @@
+<% const p = typeof pend !== 'undefined' && pend ? pend : {}; const atual = typeof aba !== 'undefined' ? aba : '';
+   const abas = [['/adm/relatorios','Relatórios','doc','relatorios','b-azul',0],['/adm/atrasos','Atrasos','relogio','atrasos','b-lar',p.atrasos],['/adm/cancelamentos','Cancelamentos','cancelar','cancelamentos','b-verm',p.cancelamentos],['/adm/reposicoes','Reposições','repor','reposicoes','b-azul',p.reposicoes],['/adm/atestados','Atestados','doc','atestados','b-roxo',p.atestados]]; %>
+<nav class="abas nao-imprimir" aria-label="Relatórios e pendências">
+  <% for (const [href, rot, ic, k, cor, n] of abas) { %>
+    <a class="aba <%= atual === k ? 'ativa' : '' %>" href="<%= href %>"><span class="bola <%= cor %>"><%- I(ic, 20) %></span><%= rot %><% if (n) { %><span class="n"><%= n %></span><% } %></a>
+  <% } %>
+</nav>

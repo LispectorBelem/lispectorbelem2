@@ -1,5 +1,6 @@
 // Portal do administrativo: acesso total
 const express = require('express');
+const crypto = require('crypto');
 const { gerarHash, conferir } = require('../senha');
 const { db, getConfig, setConfig } = require('../db');
 const U = require('../util');
@@ -42,21 +43,48 @@ async function erroUsuario(username, senha, ignorarId) {
 }
 
 // ---------- Painel ----------
+// Contagem das pendências (abas de Relatórios e pendências, painel)
+async function contarPendencias() {
+  const n = await db.get(`SELECT (SELECT COUNT(*) FROM relatorios WHERE situacao = 'aguardando') AS reposicoes,
+    (SELECT COUNT(*) FROM aulas WHERE status = 'cancelada' AND cobranca = 'pendente') AS cancelamentos,
+    (SELECT COUNT(*) FROM atestados WHERE date(criado_em) >= date('now','-3 hours','-7 day')) AS atestados`);
+  return { ...n, atrasos: (await S.aulasAtrasadas()).filter(a => !a.cobranca_id).length };
+}
+r.get(['/relatorios', '/atrasos', '/cancelamentos', '/reposicoes', '/atestados'], async (req, res, next) => {
+  res.locals.pend = await contarPendencias();
+  next();
+});
+r.get('/pendencias', async (req, res) => {
+  const pend = await contarPendencias();
+  const cancelamentos = (await S.listarAulas({ cobranca: 'pendente' })).slice(0, 6);
+  const atrasos = (await S.aulasAtrasadas()).filter(a => !a.cobranca_id).slice(0, 6);
+  const reposicoes = await db.all("SELECT * FROM relatorios WHERE situacao = 'aguardando' ORDER BY enviado_em LIMIT 6");
+  const atestados = await db.all(`SELECT at.*, u.nome AS enviado_por FROM atestados at JOIN users u ON u.id = at.user_id
+    WHERE date(at.criado_em) >= date('now','-3 hours','-7 day') ORDER BY at.criado_em DESC LIMIT 6`);
+  res.render('admin/pendencias', { pend, cancelamentos, atrasos, reposicoes, atestados });
+});
+
+// Busca rápida (topo): alunos, professores e pais pelo nome
+r.get('/busca', async (req, res) => {
+  const q = txt(req.query.q).slice(0, 60);
+  const like = '%' + q.replace(/[%_]/g, '') + '%';
+  const vazio = q.length < 2;
+  const alunos = vazio ? [] : await db.all(`SELECT a.id, a.nome, a.ano_serie, u.nome AS resp_nome FROM alunos a JOIN users u ON u.id = a.responsavel_id
+    WHERE a.nome LIKE ? OR a.nome_responsavel LIKE ? ORDER BY a.nome LIMIT 30`, like, like);
+  const professores = vazio ? [] : await db.all('SELECT user_id AS id, nome_completo, disciplinas FROM professores WHERE nome_completo LIKE ? ORDER BY nome_completo LIMIT 30', like);
+  const pais = vazio ? [] : await db.all(`SELECT u.id, u.nome, u.telefone FROM users u WHERE u.role = 'responsavel' AND (u.nome LIKE ? OR u.telefone LIKE ?) ORDER BY u.nome LIMIT 30`, like, like);
+  res.render('admin/busca', { q, alunos, professores, pais, vazio });
+});
+
 r.get('/', async (req, res) => {
   const sem = U.semanaDe(U.hoje());
   const aulas = await S.listarAulas({ inicio: sem.inicio, fim: sem.fim, incluirCanceladas: false });
   const c = async q => (await db.get(q)).n;
   const t = {
-      professores: await c("SELECT COUNT(*) n FROM users WHERE role = 'professor'"),
-      responsaveis: await c("SELECT COUNT(*) n FROM users WHERE role = 'responsavel'"),
-      alunos: await c('SELECT COUNT(*) n FROM alunos'),
       naoConfirmadas: await c(`SELECT COUNT(*) n FROM aulas WHERE status = 'nao_confirmada' AND data >= '${U.hoje()}'`),
-      aReceber: await c("SELECT COALESCE(SUM(valor_responsavel),0) n FROM relatorios WHERE pago_responsavel = 0 AND situacao = 'enviado' AND fora_extrato = 0"),
+      aReceber: await S.totalAReceber(),
       aRepassar: await c("SELECT COALESCE(SUM(valor_professor),0) n FROM relatorios WHERE pago_professor = 0 AND situacao = 'enviado' AND fora_contracheque = 0"),
-      atrasos: (await S.aulasAtrasadas()).filter(a => !a.cobranca_id).length,
-      reposicoes: await c("SELECT COUNT(*) n FROM relatorios WHERE situacao = 'aguardando'"),
-      cancelamentos: await c("SELECT COUNT(*) n FROM aulas WHERE status = 'cancelada' AND cobranca = 'pendente'"),
-      atestados: await c("SELECT COUNT(*) n FROM atestados WHERE date(criado_em) >= date('now','-3 hours','-7 day')"),
+      ...await contarPendencias(),
   };
   res.render('admin/painel', { aulas, sem, totais: t });
 });
@@ -102,18 +130,18 @@ r.post('/professores/:id', uploadFoto.single('foto'), async (req, res) => {
 // ---------- Responsáveis ----------
 r.get('/responsaveis', async (req, res) => {
   const lista = (await db.all(`SELECT u.*, (SELECT COUNT(*) FROM alunos a WHERE a.responsavel_id = u.id) AS n_alunos,
-    (SELECT COALESCE(SUM(rel.valor_responsavel),0) FROM relatorios rel JOIN vinculos v ON v.id = rel.vinculo_id JOIN alunos a ON a.id = v.aluno_id
-     WHERE a.responsavel_id = u.id AND rel.pago_responsavel = 0) AS devendo
+    (SELECT GROUP_CONCAT(a.nome, ', ') FROM alunos a WHERE a.responsavel_id = u.id) AS alunos_nomes, ${S.SQL_DEVENDO} AS devendo
     FROM users u WHERE role = 'responsavel' ORDER BY nome`));
   res.render('admin/responsaveis', { lista });
 });
 r.get('/responsaveis/novo', (req, res) => res.render('admin/responsavel-form', { u: {}, erro: null }));
 r.post('/responsaveis/novo', async (req, res) => {
   const b = req.body;
-  const erro = !txt(b.nome) ? 'Informe o nome.' : (!b.senha ? 'Informe uma senha inicial.' : await erroUsuario(b.username, b.senha));
-  if (erro) return res.render('admin/responsavel-form', { u: b, erro });
-  const id = await criarUsuario({ ...b, role: 'responsavel' });
-  req.flash('ok', 'Responsável cadastrado. Ele já pode entrar e preencher o cadastro do aluno.');
+  if (!txt(b.nome)) return res.render('admin/responsavel-form', { u: b, erro: 'Informe o nome.' });
+  // Pais não entram no site: o cadastro fica sem login (usuário interno e sem senha)
+  const id = (await db.run("INSERT INTO users (username, password_hash, role, nome, telefone, email, trocar_senha) VALUES (?, '!', 'responsavel', ?, ?, ?, 0)",
+    'resp-' + crypto.randomBytes(6).toString('hex'), txt(b.nome), txt(b.telefone) || null, txt(b.email) || null)).lastInsertRowid;
+  req.flash('ok', 'Responsável cadastrado. Agora cadastre o aluno.');
   res.redirect('/adm/responsaveis/' + id);
 });
 r.get('/responsaveis/:id', async (req, res) => {
@@ -126,18 +154,16 @@ r.get('/responsaveis/:id', async (req, res) => {
 });
 r.post('/responsaveis/:id', async (req, res) => {
   const id = Number(req.params.id), b = req.body;
-  const erro = !txt(b.nome) ? 'Informe o nome.' : await erroUsuario(b.username, b.senha, id);
-  if (erro) return res.render('admin/responsavel-form', { u: { ...b, id }, erro, alunos: [] });
-  (await db.run('UPDATE users SET username = ?, nome = ?, telefone = ?, email = ? WHERE id = ?', txt(b.username), txt(b.nome), txt(b.telefone) || null, txt(b.email) || null, id));
-  if (b.senha) (await db.run('UPDATE users SET password_hash = ?, trocar_senha = 1 WHERE id = ?', await gerarHash(b.senha), id));
+  if (!txt(b.nome)) return res.render('admin/responsavel-form', { u: { ...b, id }, erro: 'Informe o nome.', alunos: [] });
+  (await db.run("UPDATE users SET nome = ?, telefone = ?, email = ? WHERE id = ? AND role = 'responsavel'", txt(b.nome), txt(b.telefone) || null, txt(b.email) || null, id));
   req.flash('ok', 'Responsável salvo.');
   res.redirect('/adm/responsaveis/' + id);
 });
 
 // ---------- Alunos ----------
 r.get('/alunos', async (req, res) => {
-  const lista = (await db.all(`SELECT a.*, u.nome AS resp_nome, ua.username AS login_aluno FROM alunos a
-    JOIN users u ON u.id = a.responsavel_id LEFT JOIN users ua ON ua.id = a.user_id ORDER BY a.nome`));
+  const lista = (await db.all(`SELECT a.*, u.nome AS resp_nome, u.telefone AS resp_telefone FROM alunos a
+    JOIN users u ON u.id = a.responsavel_id ORDER BY a.nome`));
   res.render('admin/alunos', { lista });
 });
 function dadosAluno(b) {
@@ -163,7 +189,7 @@ r.post('/alunos/novo', async (req, res) => {
   res.redirect('/adm/alunos/' + id);
 });
 r.get('/alunos/:id', async (req, res) => {
-  const a = (await db.get('SELECT a.*, ua.username AS login_aluno FROM alunos a LEFT JOIN users ua ON ua.id = a.user_id WHERE a.id = ?', req.params.id));
+  const a = (await db.get('SELECT a.* FROM alunos a WHERE a.id = ?', req.params.id));
   if (!a) return res.redirect('/adm/alunos');
   const responsaveis = (await db.all("SELECT id, nome FROM users WHERE role = 'responsavel' ORDER BY nome"));
   const vinculos = (await db.all(`SELECT v.*, p.nome_completo AS professor_nome FROM vinculos v JOIN professores p ON p.user_id = v.professor_id WHERE v.aluno_id = ? ORDER BY p.nome_completo`, a.id));
@@ -183,26 +209,6 @@ r.post('/alunos/:id', async (req, res) => {
   req.flash('ok', 'Dados do aluno salvos.');
   res.redirect('/adm/alunos/' + id);
 });
-// Login próprio do aluno
-r.post('/alunos/:id/login', async (req, res) => {
-  const a = (await db.get('SELECT * FROM alunos WHERE id = ?', req.params.id));
-  if (!a) return res.redirect('/adm/alunos');
-  const b = req.body;
-  if (a.user_id) {
-    const erro = await erroUsuario(b.username, b.senha, a.user_id);
-    if (erro) { req.flash('erro', erro); return res.redirect('/adm/alunos/' + a.id); }
-    (await db.run('UPDATE users SET username = ?, nome = ? WHERE id = ?', txt(b.username), a.nome, a.user_id));
-    if (b.senha) (await db.run('UPDATE users SET password_hash = ?, trocar_senha = 1 WHERE id = ?', await gerarHash(b.senha), a.user_id));
-  } else {
-    const erro = !b.senha ? 'Informe uma senha inicial.' : await erroUsuario(b.username, b.senha);
-    if (erro) { req.flash('erro', erro); return res.redirect('/adm/alunos/' + a.id); }
-    const uid = await criarUsuario({ username: b.username, senha: b.senha, role: 'aluno', nome: a.nome });
-    (await db.run('UPDATE alunos SET user_id = ? WHERE id = ?', uid, a.id));
-  }
-  req.flash('ok', 'Login do aluno salvo.');
-  res.redirect('/adm/alunos/' + a.id);
-});
-
 // ---------- Vínculos (professor x aluno x disciplina, com valores) ----------
 r.post('/vinculos', async (req, res) => {
   const b = req.body;
@@ -616,7 +622,9 @@ r.get('/financeiro', async (req, res) => {
   const saidasAulas = await db.all(`SELECT substr(COALESCE(pago_professor_em, data),1,7) AS m, SUM(valor_professor) AS v
     FROM relatorios WHERE situacao = 'enviado' AND pago_professor = 1 AND substr(COALESCE(pago_professor_em, data),1,7) BETWEEN ? AND ? GROUP BY 1`, primeiro, mes);
   const outros = await db.all(`SELECT substr(data,1,7) AS m, tipo, COALESCE(forma,'outro') AS forma, SUM(valor) AS v FROM lancamentos
-    WHERE substr(data,1,7) BETWEEN ? AND ? GROUP BY 1, 2, 3`, primeiro, mes);
+    WHERE substr(data,1,7) BETWEEN ? AND ? GROUP BY 1, 2, 3
+    UNION ALL SELECT substr(data,1,7), 'entrada', COALESCE(forma,'outro'), SUM(valor) FROM pagamentos_resp
+    WHERE substr(data,1,7) BETWEEN ? AND ? GROUP BY 1, 3`, primeiro, mes, primeiro, mes);
   const meses = [];
   for (let i = 0; i < 12; i++) {
     const m = U.somarMes(primeiro, i);
@@ -630,15 +638,16 @@ r.get('/financeiro', async (req, res) => {
   }
   meses.forEach((x, i) => { const ant = meses[i - 1]; x.crescimento = ant && ant.entradas > 0 ? (x.entradas - ant.entradas) / ant.entradas : null; });
   const atual = meses[meses.length - 1];
-  const pendente = await db.get(`SELECT COALESCE(SUM(CASE WHEN pago_responsavel = 0 AND fora_extrato = 0 THEN valor_responsavel END),0) AS receber,
-    COALESCE(SUM(CASE WHEN pago_professor = 0 AND fora_contracheque = 0 THEN valor_professor END),0) AS pagar FROM relatorios WHERE situacao = 'enviado'`);
+  const pendente = await db.get(`SELECT COALESCE(SUM(CASE WHEN pago_professor = 0 AND fora_contracheque = 0 THEN valor_professor END),0) AS pagar FROM relatorios WHERE situacao = 'enviado'`);
+  pendente.receber = await S.totalAReceber();
   const lancamentos = await db.all('SELECT * FROM lancamentos WHERE substr(data,1,7) = ? ORDER BY data, id', mes);
-  const responsaveis = (await db.all(`SELECT u.id, u.nome, u.telefone,
-      COALESCE(SUM(CASE WHEN r.pago_responsavel = 0 THEN r.valor_responsavel END),0) AS devendo,
-      COALESCE(SUM(CASE WHEN r.pago_responsavel = 1 THEN r.valor_responsavel END),0) AS pago,
-      COUNT(r.id) AS n
-    FROM users u JOIN alunos a ON a.responsavel_id = u.id JOIN vinculos v ON v.aluno_id = a.id JOIN relatorios r ON r.vinculo_id = v.id AND r.situacao = 'enviado' AND r.fora_extrato = 0
-    GROUP BY u.id ORDER BY devendo DESC, u.nome`));
+  const responsaveis = (await db.all(`SELECT u.id, u.nome, u.telefone, ${S.SQL_DEVENDO} AS devendo,
+      COALESCE((SELECT SUM(r.valor_responsavel) FROM relatorios r JOIN vinculos v ON v.id = r.vinculo_id JOIN alunos a ON a.id = v.aluno_id
+        WHERE a.responsavel_id = u.id AND r.situacao = 'enviado' AND r.fora_extrato = 0 AND r.pago_responsavel = 1), 0)
+      + COALESCE((SELECT SUM(p.valor) FROM pagamentos_resp p WHERE p.responsavel_id = u.id), 0) AS pago
+    FROM users u WHERE u.role = 'responsavel' AND EXISTS (SELECT 1 FROM alunos a JOIN vinculos v ON v.aluno_id = a.id JOIN relatorios r ON r.vinculo_id = v.id
+      WHERE a.responsavel_id = u.id AND r.situacao = 'enviado' AND r.fora_extrato = 0)
+    ORDER BY devendo DESC, u.nome`));
   const professores = (await db.all(`SELECT p.user_id AS id, p.nome_completo,
       COALESCE(SUM(CASE WHEN r.pago_professor = 0 THEN r.valor_professor END),0) AS a_repassar,
       COALESCE(SUM(CASE WHEN r.pago_professor = 1 THEN r.valor_professor END),0) AS repassado,
@@ -665,8 +674,16 @@ r.post('/financeiro/quitar', async (req, res) => {
   if (req.body.quem === 'professor') {
     (await db.run("UPDATE relatorios SET pago_professor = 1, pago_professor_em = ? WHERE pago_professor = 0 AND situacao = 'enviado' AND fora_contracheque = 0 AND vinculo_id IN (SELECT id FROM vinculos WHERE professor_id = ?)", quando, id));
   } else {
-    (await db.run(`UPDATE relatorios SET pago_responsavel = 1, pago_responsavel_em = ?, forma_pagamento = ? WHERE pago_responsavel = 0 AND situacao = 'enviado' AND fora_extrato = 0 AND vinculo_id IN
-      (SELECT v.id FROM vinculos v JOIN alunos a ON a.id = v.aluno_id WHERE a.responsavel_id = ?)`, quando, formaValida(req.body.forma), id));
+    // Quitar tudo: registra um pagamento para cada mês que ainda tem valor em aberto
+    const devidos = await db.all(`SELECT substr(r.data,1,7) AS mes, SUM(r.valor_responsavel) AS v FROM relatorios r JOIN vinculos v ON v.id = r.vinculo_id JOIN alunos a ON a.id = v.aluno_id
+      WHERE a.responsavel_id = ? AND r.situacao = 'enviado' AND r.fora_extrato = 0 AND r.pago_responsavel = 0 GROUP BY 1`, id);
+    const pagos = await db.all('SELECT mes, SUM(valor) AS v FROM pagamentos_resp WHERE responsavel_id = ? GROUP BY 1', id);
+    const itens = [];
+    for (const d of devidos) {
+      const falta = Math.round((d.v - ((pagos.find(p => p.mes === d.mes) || {}).v || 0)) * 100) / 100;
+      if (falta > 0) itens.push(['INSERT INTO pagamentos_resp (responsavel_id, mes, data, valor, forma, obs) VALUES (?, ?, ?, ?, ?, ?)', id, d.mes, quando, falta, formaValida(req.body.forma), 'Quitação total']);
+    }
+    if (itens.length) await db.batch(itens);
   }
   req.flash('ok', 'Pagamentos marcados como quitados.');
   res.redirect(voltar(req.body.voltar, '/adm/financeiro'));
@@ -724,9 +741,69 @@ r.get('/extrato/:id', async (req, res) => {
   const resp = await db.get("SELECT * FROM users WHERE id = ? AND role = 'responsavel'", req.params.id);
   if (!resp) return res.redirect('/adm/responsaveis');
   const mes = U.mesValido(req.query.mes);
+  const ex = await S.extratoResponsavel(resp.id, mes);
   const tel = String(resp.telefone || '').replace(/\D/g, '');
-  const linkWhats = tel ? `https://wa.me/${tel.length <= 11 ? '55' + tel : tel}?text=${encodeURIComponent(`Olá, ${resp.nome}! O extrato de aulas de ${U.fmtMes(mes)} da Lispector Belém está disponível no site, em "Extrato do mês".`)}` : null;
-  res.render('extrato', { mes, ex: await S.extratoResponsavel(resp.id, mes), resp, base: `/adm/extrato/${resp.id}?`, admin: true, linkWhats });
+  const linkWhats = tel ? `https://wa.me/${tel.length <= 11 ? '55' + tel : tel}?text=${encodeURIComponent(`Olá, ${resp.nome}! Segue o extrato de aulas de ${U.fmtMes(mes)} da Lispector Belém.\nTotal: ${U.fmtMoeda(ex.cobrado)}\nPago: ${U.fmtMoeda(ex.pago)}\nEm aberto: ${U.fmtMoeda(ex.aberto)}`)}` : null;
+  const removidos = await db.all(`SELECT r.* FROM relatorios r JOIN vinculos v ON v.id = r.vinculo_id JOIN alunos a ON a.id = v.aluno_id
+    WHERE a.responsavel_id = ? AND r.situacao = 'enviado' AND r.fora_extrato = 1 AND substr(r.data,1,7) = ? ORDER BY r.data`, resp.id, mes);
+  const ajustes = await db.all('SELECT * FROM extrato_ajustes WHERE responsavel_id = ? AND mes = ? ORDER BY id DESC', resp.id, mes);
+  res.render('extrato', { mes, ex, resp, base: `/adm/extrato/${resp.id}?`, admin: true, linkWhats, removidos, ajustes });
+});
+// Correções no extrato dos pais: cada mudança pede o motivo e fica registrada (sem aviso a ninguém)
+async function relDoResponsavel(respId, relId) {
+  return db.get(`SELECT r.*, v.valor_hora_responsavel AS valor_hora_atual FROM relatorios r JOIN vinculos v ON v.id = r.vinculo_id JOIN alunos a ON a.id = v.aluno_id
+    WHERE r.id = ? AND a.responsavel_id = ? AND r.situacao = 'enviado'`, relId, respId);
+}
+const descLinha = r => `${U.fmtData(r.data)} ${r.hora_inicio}–${r.hora_fim} · ${r.aluno_nome} (${r.disciplina})`;
+r.post('/extrato/:id/linha/:relId', async (req, res) => {
+  const respId = Number(req.params.id), b = req.body;
+  const rel = await relDoResponsavel(respId, req.params.relId);
+  const volta = `/adm/extrato/${respId}?mes=${rel ? rel.data.slice(0, 7) : U.mesValido(b.mes)}`;
+  const motivo = txt(b.motivo);
+  if (!rel) return res.redirect(volta);
+  if (!motivo) { req.flash('erro', 'Escreva o motivo da correção.'); return res.redirect(volta); }
+  const ajuste = d => db.run('INSERT INTO extrato_ajustes (responsavel_id, mes, descricao, motivo) VALUES (?, ?, ?, ?)', respId, rel.data.slice(0, 7), d, motivo);
+  if (b.acao === 'excluir') {
+    await db.run('UPDATE relatorios SET fora_extrato = 1 WHERE id = ?', rel.id);
+    await ajuste(`Excluído do extrato: ${descLinha(rel)} (${U.fmtMoeda(rel.valor_responsavel)})`);
+    req.flash('ok', 'Item excluído do extrato. O motivo ficou registrado.');
+  } else if (b.acao === 'voltar') {
+    await db.run('UPDATE relatorios SET fora_extrato = 0 WHERE id = ?', rel.id);
+    await ajuste(`Colocado de volta no extrato: ${descLinha(rel)}`);
+    req.flash('ok', 'Item colocado de volta no extrato.');
+  } else {
+    const novo = b.acao === 'recalcular' ? U.valorPorCH(rel.valor_hora_atual, rel.ch_minutos) : num(b.valor);
+    if (!(novo >= 0)) { req.flash('erro', 'Informe um valor válido (pode ser 0).'); return res.redirect(volta); }
+    await db.run('UPDATE relatorios SET valor_responsavel = ?, valor_hora_responsavel = ? WHERE id = ?', novo,
+      rel.ch_minutos ? Math.round(novo / (rel.ch_minutos / 60) * 100) / 100 : rel.valor_hora_responsavel, rel.id);
+    await ajuste(`Valor alterado: ${descLinha(rel)}, de ${U.fmtMoeda(rel.valor_responsavel)} para ${U.fmtMoeda(novo)}`);
+    req.flash('ok', `Valor alterado para ${U.fmtMoeda(novo)}.`);
+  }
+  res.redirect(volta);
+});
+// Pagamento do responsável: pode ser parte do valor (ex.: metade) ou tudo
+r.post('/extrato/:id/pagamento', async (req, res) => {
+  const resp = await db.get("SELECT id FROM users WHERE id = ? AND role = 'responsavel'", req.params.id);
+  if (!resp) return res.redirect('/adm/responsaveis');
+  const b = req.body, mes = U.mesValido(b.mes);
+  const valor = num(b.valor);
+  if (!(valor > 0)) { req.flash('erro', 'Informe o valor que o responsável pagou.'); return res.redirect(`/adm/extrato/${resp.id}?mes=${mes}`); }
+  await db.run('INSERT INTO pagamentos_resp (responsavel_id, mes, data, valor, forma, obs) VALUES (?, ?, ?, ?, ?, ?)', resp.id, mes, dataValida(b.data), valor, formaValida(b.forma), txt(b.obs) || null);
+  const ex = await S.extratoResponsavel(resp.id, mes);
+  req.flash('ok', `Pagamento de ${U.fmtMoeda(valor)} registrado. ${ex.aberto > 0 ? 'Ainda falta ' + U.fmtMoeda(ex.aberto) + '.' : ex.credito > 0 ? 'Sobrou um crédito de ' + U.fmtMoeda(ex.credito) + '.' : 'O mês está quitado.'}`);
+  res.redirect(`/adm/extrato/${resp.id}?mes=${mes}`);
+});
+r.post('/extrato/:id/pagamento/:pid/excluir', async (req, res) => {
+  const p = await db.get('SELECT * FROM pagamentos_resp WHERE id = ? AND responsavel_id = ?', req.params.pid, req.params.id);
+  if (!p) return res.redirect('/adm/responsaveis');
+  const motivo = txt(req.body.motivo);
+  if (!motivo) { req.flash('erro', 'Escreva o motivo para excluir o pagamento.'); return res.redirect(`/adm/extrato/${p.responsavel_id}?mes=${p.mes}`); }
+  await db.batch([
+    ['DELETE FROM pagamentos_resp WHERE id = ?', p.id],
+    ['INSERT INTO extrato_ajustes (responsavel_id, mes, descricao, motivo) VALUES (?, ?, ?, ?)', p.responsavel_id, p.mes, `Pagamento excluído: ${U.fmtData(p.data)}, ${U.fmtMoeda(p.valor)}`, motivo],
+  ]);
+  req.flash('ok', 'Pagamento excluído. O motivo ficou registrado.');
+  res.redirect(`/adm/extrato/${p.responsavel_id}?mes=${p.mes}`);
 });
 r.get('/contracheque/:id', async (req, res) => {
   const prof = await db.get('SELECT 1 AS x FROM professores WHERE user_id = ?', req.params.id);

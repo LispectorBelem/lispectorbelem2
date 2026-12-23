@@ -65,15 +65,6 @@
       <button class="btn btn-pri">Vincular</button>
     </form>
   </div>
-  <form method="post" action="/adm/alunos/<%= a.id %>/login" class="cartao">
-    <input type="hidden" name="_csrf" value="<%= csrf %>">
-    <h2 style="margin-top:0">Login do aluno</h2>
-    <div class="linha">
-      <label>Usuário<input name="username" value="<%= a.login_aluno || '' %>" required autocomplete="off"></label>
-      <label><%= a.login_aluno ? 'Nova senha (opcional)' : 'Senha inicial' %><input type="text" name="senha" minlength="6" <%= a.login_aluno ? '' : 'required' %> autocomplete="off"></label>
-    </div>
-    <button class="btn"><%= a.login_aluno ? 'Atualizar login' : 'Criar login do aluno' %></button>
-  </form>
   <div class="cartao"><%- include('../partials/excluir', { tipo: 'aluno', id: a.id, aviso: 'Excluir este aluno? Aulas e relatórios também serão apagados.', rotulo: 'Excluir aluno' }) %></div>
 </div>
 <% } %>

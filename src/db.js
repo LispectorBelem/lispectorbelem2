@@ -193,6 +193,28 @@ CREATE TABLE IF NOT EXISTS adiantamentos (
   criado_em TEXT NOT NULL DEFAULT (datetime('now','-3 hours'))
 );
 
+-- Pagamentos recebidos dos responsáveis (parcial ou total), pelo mês de referência do extrato
+CREATE TABLE IF NOT EXISTS pagamentos_resp (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  responsavel_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  mes TEXT NOT NULL,
+  data TEXT NOT NULL,
+  valor REAL NOT NULL,
+  forma TEXT,
+  obs TEXT,
+  criado_em TEXT NOT NULL DEFAULT (datetime('now','-3 hours'))
+);
+
+-- Histórico das correções no extrato dos pais (valor alterado, item excluído, pagamento excluído)
+CREATE TABLE IF NOT EXISTS extrato_ajustes (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  responsavel_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  mes TEXT NOT NULL,
+  descricao TEXT NOT NULL,
+  motivo TEXT NOT NULL,
+  criado_em TEXT NOT NULL DEFAULT (datetime('now','-3 hours'))
+);
+
 -- Notificações no celular esperando envio (enviadas aos poucos pela rotina automática)
 CREATE TABLE IF NOT EXISTS push_fila (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -277,7 +299,7 @@ const MIGRACOES = [
   'ALTER TABLE relatorios ADD COLUMN fora_extrato INTEGER NOT NULL DEFAULT 0',
 ];
 // Mude este texto sempre que mudar SCHEMA, MIGRACOES ou as configurações padrão
-const VERSAO_BANCO = '2026-12-11a';
+const VERSAO_BANCO = '2026-12-23a';
 async function migrar() {
   const linha = await db.get("SELECT valor FROM config WHERE chave = 'schema_versao'");
   const feitas = Number(linha && linha.valor) || 0;

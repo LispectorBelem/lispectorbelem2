@@ -1,25 +1,62 @@
 <%- include('../partials/topo', { titulo: 'Painel' }) %>
-<h1>Painel da administração</h1>
+<section class="hero">
+  <div class="hero-foto" style="background-image:url('/img/foto-painel.jpg')"></div>
+  <div class="hero-txt">
+    <span class="sobretitulo">Painel principal</span>
+    <h1>Gestão completa<br>da <em>Lispector</em></h1>
+    <p>Tudo em um só lugar: aulas, pessoas, relatórios e financeiro.</p>
+    <a class="btn btn-ver" href="/adm/agenda#nova-aula"><%- I('mais', 20) %> Nova aula</a>
+  </div>
+</section>
+<nav class="atalhos" aria-label="Atalhos">
+  <a class="atalho" href="/adm/agenda"><%- I('agenda', 30) %>Agenda</a>
+  <a class="atalho" href="/adm/professores"><%- I('professores', 30) %>Professores</a>
+  <a class="atalho" href="/adm/alunos"><%- I('alunos', 30) %>Alunos</a>
+  <a class="atalho" href="/adm/responsaveis"><%- I('pais', 30) %><span>Pais<br><small>apenas cadastro</small></span></a>
+  <a class="atalho" href="/adm/relatorios"><%- I('relatorios', 30) %>Relatórios</a>
+  <a class="atalho" href="/adm/financeiro"><%- I('financeiro', 30) %>Financeiro</a>
+</nav>
+<div class="grade kpis">
+  <a class="kpi" href="/adm/agenda" style="text-decoration:none"><span class="kpi-rot">Aulas a confirmar</span><b><%= totais.naoConfirmadas %></b><span class="kpi-pe"><%- I('relogio', 16) %> de hoje em diante</span></a>
+  <a class="kpi k-vermelho" href="/adm/atrasos" style="text-decoration:none"><span class="kpi-rot">Relatórios atrasados</span><% if (totais.atrasos) { %><span class="kpi-ic"><%- I('alerta', 22) %></span><% } %><b><%= totais.atrasos %></b><span class="kpi-pe" <%- totais.atrasos ? 'style="color:var(--vermelho)"' : '' %>><%- I('alerta', 16) %> <%= totais.atrasos ? 'precisam de atenção' : 'tudo em dia' %></span></a>
+  <a class="kpi k-ciano" href="/adm/financeiro" style="text-decoration:none"><span class="kpi-rot">A receber</span><b><%= U.fmtMoeda(totais.aReceber) %></b><span class="kpi-pe"><%- I('dinheiro', 16) %> dos pais (em aberto)</span></a>
+  <a class="kpi k-escuro" href="/adm/financeiro" style="text-decoration:none"><span class="kpi-rot">A repassar</span><b><%= U.fmtMoeda(totais.aRepassar) %></b><span class="kpi-pe"><%- I('doc', 16) %> aos professores</span></a>
+</div>
+<div class="painel-grade">
+  <div class="cartao">
+    <div class="cartao-cab"><h2><%- I('agenda', 22) %>Aulas desta semana</h2><a class="link-seta" href="/adm/agenda">Ver agenda completa <%- I('seta', 18) %></a></div>
+    <% const proximas = aulas.filter(a => a.data >= U.hoje()); const mostrar = (proximas.length ? proximas : aulas).slice(0, 10); %>
+    <% if (!mostrar.length) { %><p class="vazio">Nenhuma aula agendada nesta semana.</p><% } else { %>
+    <ul class="lista-aulas">
+      <% for (const a of mostrar) { %>
+        <li><span class="hora"><%= a.hora_inicio %><small><%= U.diaSemana(a.data).slice(0,3) %> <%= U.fmtData(a.data).slice(0,5) %></small></span>
+          <span class="oque"><b><%= a.disciplina %></b><small><%= a.aluno_nome %> · <%= a.professor_nome %></small></span>
+          <%- include('../partials/status', { s: a.status }) %></li>
+      <% } %>
+    </ul>
+    <% if (aulas.length > mostrar.length) { %><p class="dica" style="margin:8px 0 0">E mais <%= aulas.length - mostrar.length %> aula(s) na semana.</p><% } %>
+    <% } %>
+  </div>
+  <div>
+    <div class="cartao">
+      <div class="cartao-cab"><h2><%- I('pendencias', 22) %>Pendências</h2><a class="link-seta" href="/adm/pendencias">Ver todas <%- I('seta', 18) %></a></div>
+      <div class="pend-grade">
+        <a class="pend" href="/adm/cancelamentos"><span class="bola b-verm"><%- I('cancelar', 18) %></span>Cancelamentos<span class="n <%= totais.cancelamentos ? '' : 'zero' %>"><%= totais.cancelamentos %></span></a>
+        <a class="pend" href="/adm/atrasos"><span class="bola b-lar"><%- I('relogio', 18) %></span>Atrasos<span class="n <%= totais.atrasos ? '' : 'zero' %>"><%= totais.atrasos %></span></a>
+        <a class="pend" href="/adm/reposicoes"><span class="bola b-azul"><%- I('repor', 18) %></span>Reposições<span class="n <%= totais.reposicoes ? '' : 'zero' %>"><%= totais.reposicoes %></span></a>
+        <a class="pend" href="/adm/atestados"><span class="bola b-roxo"><%- I('doc', 18) %></span>Atestados<span class="n <%= totais.atestados ? '' : 'zero' %>"><%= totais.atestados %></span></a>
+      </div>
+    </div>
+    <div class="cartao">
+      <div class="cartao-cab"><h2><%- I('painel', 22) %>Acesso rápido</h2></div>
+      <div class="pend-grade">
+        <a class="pend" href="/adm/agenda#nova-aula"><%- I('mais', 18) %>Nova aula<span style="margin-left:auto"><%- I('seta', 16) %></span></a>
+        <a class="pend" href="/adm/agenda"><%- I('agenda', 18) %>Abrir agenda<span style="margin-left:auto"><%- I('seta', 16) %></span></a>
+        <a class="pend" href="/adm/financeiro#lancar"><%- I('dinheiro', 18) %>Lançar no caixa<span style="margin-left:auto"><%- I('seta', 16) %></span></a>
+        <a class="pend" href="/adm/responsaveis"><%- I('doc', 18) %>Tirar extrato<span style="margin-left:auto"><%- I('seta', 16) %></span></a>
+      </div>
+    </div>
+  </div>
+</div>
 <%- include('../partials/push', { compacto: true, texto: 'Receba uma notificação no celular quando um professor <strong>recusar uma aula</strong> e a lista de <strong>relatórios não entregues</strong> no sábado, mesmo com o site fechado.' }) %>
-<div class="grade">
-  <a class="kpi" href="/adm/professores" style="text-decoration:none"><b><%= totais.professores %></b><span>Professores</span></a>
-  <a class="kpi" href="/adm/responsaveis" style="text-decoration:none"><b><%= totais.responsaveis %></b><span>Responsáveis</span></a>
-  <a class="kpi" href="/adm/alunos" style="text-decoration:none"><b><%= totais.alunos %></b><span>Alunos</span></a>
-  <a class="kpi" href="/adm/agenda" style="text-decoration:none"><b><%= totais.naoConfirmadas %></b><span>Aulas a confirmar</span></a>
-  <a class="kpi" href="/adm/financeiro" style="text-decoration:none"><b><%= U.fmtMoeda(totais.aReceber) %></b><span>A receber dos responsáveis</span></a>
-  <a class="kpi" href="/adm/financeiro" style="text-decoration:none"><b><%= U.fmtMoeda(totais.aRepassar) %></b><span>A repassar aos professores</span></a>
-  <a class="kpi" href="/adm/atrasos" style="text-decoration:none"><b <%- totais.atrasos ? 'style="color:var(--vermelho)"' : '' %>><%= totais.atrasos %></b><span>Relatórios atrasados (aulas para marcar)</span></a>
-  <a class="kpi" href="/adm/reposicoes" style="text-decoration:none"><b <%- totais.reposicoes ? 'style="color:var(--vermelho)"' : '' %>><%= totais.reposicoes %></b><span>Reposições para aprovar (relatório semanal)</span></a>
-  <a class="kpi" href="/adm/cancelamentos" style="text-decoration:none"><b <%- totais.cancelamentos ? 'style="color:var(--vermelho)"' : '' %>><%= totais.cancelamentos %></b><span>Cancelamentos fora do prazo para decidir</span></a>
-  <a class="kpi" href="/adm/atestados" style="text-decoration:none"><b><%= totais.atestados %></b><span>Atestados (últimos 7 dias)</span></a>
-</div>
-<div class="cartao">
-  <div class="cab"><h2 style="margin:0">Aulas desta semana (<%= U.fmtData(sem.inicio) %> a <%= U.fmtData(sem.fim) %>)</h2><a class="btn btn-pri" href="/adm/agenda">Abrir agenda</a></div>
-  <% if (!aulas.length) { %><p class="vazio">Nenhuma aula agendada nesta semana.</p><% } else { %>
-  <div class="tabela-wrap"><table>
-    <tr><th>Data</th><th>Horário</th><th>Professor</th><th>Aluno</th><th>Disciplina</th><th>Situação</th></tr>
-    <% for (const a of aulas) { %><tr><td><%= U.diaSemana(a.data) %>, <%= U.fmtData(a.data) %></td><td><%= a.hora_inicio %>–<%= a.hora_fim %></td><td><%= a.professor_nome %></td><td><%= a.aluno_nome %></td><td><%= a.disciplina %></td><td><%- include('../partials/status', { s: a.status }) %></td></tr><% } %>
-  </table></div>
-  <% } %>
-</div>
 <%- include('../partials/rodape') %>

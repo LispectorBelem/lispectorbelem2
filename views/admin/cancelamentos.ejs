@@ -1,5 +1,6 @@
 <%- include('../partials/topo', { titulo: 'Cancelamentos' }) %>
-<h1>Cancelamentos fora do prazo</h1>
+<div class="cab"><div class="titulo-pg"><span class="ic-caixa"><%- I('cancelar', 26) %></span><div><h1>Cancelamentos fora do prazo</h1><small>Acompanhe relatórios, atrasos e situações que precisam de decisão.</small></div></div></div>
+<%- include('../partials/abas-pend', { aba: 'cancelamentos' }) %>
 <div class="aviso aviso-info">Regra: aula cancelada pelos pais fora do prazo <strong>sem atestado médico</strong> é cobrada como aula dada (o professor também recebe).
   <strong>Com atestado</strong>, a aula não é cobrada e é remarcada.</div>
 <div class="cartao">

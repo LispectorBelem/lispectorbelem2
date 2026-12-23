@@ -1,5 +1,5 @@
 <%- include('../partials/topo', { titulo: 'Relatórios' }) %>
-<div class="cab"><h1>Meus relatórios</h1><a class="btn btn-pri" href="/professor/relatorios/novo">+ Novo relatório</a></div>
+<div class="cab"><div class="titulo-pg"><span class="ic-caixa"><%- I('doc', 26) %></span><div><h1>Meus relatórios</h1><small>Relatórios das suas aulas</small></div></div><a class="btn btn-pri" href="/professor/relatorios/novo">+ Novo relatório</a></div>
 <div class="aviso aviso-info"><strong>Prazo:</strong> os relatórios da semana fecham no <strong>sábado às 14h</strong>. Quem tem aula no sábado pode entregar até <strong>sábado às 21h</strong>. Relatório não entregue no prazo é liberado sozinho na <strong>segunda-feira seguinte às 10h</strong>. O atraso fica registrado e o valor dessa aula fica <strong>retido</strong>: ele entra no seu saldo no <strong>dia 10 do mês seguinte</strong>.</div>
 <% if (pendentes.length) { %>
 <div class="cartao">

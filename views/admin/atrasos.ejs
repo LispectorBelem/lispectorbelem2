@@ -1,5 +1,6 @@
 <%- include('../partials/topo', { titulo: 'Atrasos' }) %>
-<h1>Relatórios fora do prazo</h1>
+<div class="cab"><div class="titulo-pg"><span class="ic-caixa"><%- I('relogio', 26) %></span><div><h1>Relatórios fora do prazo</h1><small>Acompanhe relatórios, atrasos e situações que precisam de decisão.</small></div></div></div>
+<%- include('../partials/abas-pend', { aba: 'atrasos' }) %>
 <div class="aviso aviso-info">Os relatórios da semana fecham no sábado às 14h (às 21h para quem tem aula no sábado). O relatório atrasado é liberado sozinho na segunda-feira às 10h, e o professor recebe o aviso "RELATÓRIO EM ATRASO LIBERADO".
   Se a aula aconteceu, toque em <strong>Marcar como realizada</strong>: o valor vai para o extrato dos pais e o professor <strong>não</strong> é avisado. O valor do professor fica retido e entra no saldo dele no dia 10 do mês seguinte.</div>
 <div class="cartao">

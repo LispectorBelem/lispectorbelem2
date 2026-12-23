@@ -5,42 +5,57 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title><%= typeof titulo !== 'undefined' ? titulo + ' · ' : '' %>Lispector Belém</title>
 <link rel="icon" href="/img/livro.png">
-<link rel="stylesheet" href="/css/style.css">
+<link rel="preload" href="/fonts/jakarta.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/css/style.css?v=8">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/img/icone-180.png">
 <meta name="theme-color" content="#1d3366">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Lispector">
 </head>
-<body>
+<body class="<%= user ? 'logado perfil-' + user.role : 'publico' %>">
 <% if (user) {
   const menus = {
-    admin: [['/adm','Painel'],['/adm/agenda','Agenda'],['/adm/professores','Professores'],['/adm/responsaveis','Responsáveis'],['/adm/alunos','Alunos'],['/adm/relatorios','Relatórios'],['/adm/financeiro','Financeiro'],['/adm/cancelamentos','Cancelamentos'],['/adm/atrasos','Atrasos'],['/adm/reposicoes','Reposições'],['/adm/disponibilidades','Disponibilidades'],['/adm/atestados','Atestados'],['/adm/config','Configurações']],
-    professor: [['/professor/agenda','Agendamentos'],['/professor/relatorios','Relatórios'],['/professor/alunos','Meus alunos'],['/professor/disponibilidade','Disponibilidade'],['/professor/saldo','Saldo e contracheque'],['/professor/calendario','Avisos e agenda no celular'],['/professor/atestados','Atestados'],['/professor/perfil','Meu perfil']],
-    responsavel: [['/responsavel/cadastro','Cadastro do aluno'],['/responsavel/agenda','Agenda'],['/responsavel/relatorios','Relatórios'],['/responsavel/pagamentos','Pagamentos'],['/responsavel/extrato','Extrato do mês'],['/responsavel/atestados','Atestados'],['/responsavel/solicitacoes','Solicitações']],
-    aluno: [['/aluno','Meus horários']],
+    admin: [['/adm','Painel','painel'],['/adm/agenda','Agenda','agenda'],['/adm/professores','Professores','professores',['/adm/disponibilidades','/adm/contracheque']],['/adm/alunos','Alunos','alunos'],['/adm/responsaveis','Pais','pais',['/adm/extrato'],'apenas cadastro'],['/adm/relatorios','Relatórios','relatorios'],['/adm/financeiro','Financeiro','financeiro'],['/adm/pendencias','Pendências','pendencias',['/adm/cancelamentos','/adm/atrasos','/adm/reposicoes','/adm/atestados']],['/adm/config','Configurações','config']],
+    professor: [['/professor/agenda','Agenda','agenda'],['/professor/relatorios','Relatórios','relatorios'],['/professor/alunos','Meus alunos','alunos'],['/professor/disponibilidade','Disponibilidade','relogio'],['/professor/saldo','Saldo','financeiro',['/professor/contracheque']],['/professor/calendario','Celular','celular'],['/professor/atestados','Atestados','doc'],['/professor/perfil','Meu perfil','usuario']],
   };
-  const perfis = { admin: 'Administração', professor: 'Professor(a)', responsavel: 'Responsável', aluno: 'Aluno(a)' };
+  const baixo = { admin: ['/adm','/adm/agenda','/adm/relatorios','/adm/financeiro'], professor: ['/professor/agenda','/professor/relatorios','/professor/alunos','/professor/saldo'] };
+  const perfis = { admin: 'Administração', professor: 'Professor(a)' };
+  const lista = menus[user.role] || [];
+  const ativoDe = m => path === m[0] || (m[0] !== '/adm' && path.startsWith(m[0] + '/')) || (m[3] || []).some(x => path.startsWith(x));
+  const nAvisos = typeof avisos !== 'undefined' ? avisos.length : 0;
 %>
 <header class="topo">
   <div class="topo-in">
     <a href="/" class="marca"><img src="/img/logo.png" alt="Lispector – Aulas particulares e Reforço Escolar"></a>
-    <div class="quem">
-      <span><strong><%= user.nome %></strong><small><%= perfis[user.role] %></small></span>
-      <a href="/conta/senha" class="link-sec">Trocar senha</a>
-      <form method="post" action="/logout"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn-sair">Sair</button></form>
-    </div>
+    <% if (user.role === 'admin') { %>
+    <form class="busca" method="get" action="/adm/busca" role="search"><%- I('busca', 18) %><input name="q" placeholder="Buscar aluno, professor ou pai/mãe…" value="<%= typeof q !== 'undefined' ? q : '' %>" aria-label="Buscar"></form>
+    <% } else { %><span class="busca-vazio"></span><% } %>
+    <a class="sino <%= nAvisos ? 'tem' : '' %>" href="<%= nAvisos ? '#avisos' : (user.role === 'admin' ? '/adm/pendencias' : '/professor/agenda') %>" aria-label="Avisos"><%- I('sino', 22) %><% if (nAvisos) { %><b><%= nAvisos %></b><% } %></a>
+    <details class="quem">
+      <summary><span class="avatar"><%- I('usuario', 20) %></span><span class="quem-nome"><strong><%= user.nome %></strong><small><%= perfis[user.role] %></small></span></summary>
+      <div class="quem-menu"><a href="/conta/senha">Trocar senha</a><% if (user.role === 'professor') { %><a href="/professor/perfil">Meu perfil</a><% } %></div>
+    </details>
+    <form method="post" action="/logout" class="sair-form"><input type="hidden" name="_csrf" value="<%= csrf %>"><button class="btn-sair"><%- I('sair', 18) %><span>Sair</span></button></form>
   </div>
-  <nav class="menu">
-    <% for (const [href, rot] of menus[user.role]) { const ativo = path === href || (href !== '/adm' && href !== '/aluno' && path.startsWith(href)); %>
-      <a href="<%= href %>" class="<%= ativo ? 'ativo' : '' %>"><%= rot %></a>
+  <nav class="menu" aria-label="Menu principal">
+    <% for (const m of lista) { %>
+      <a href="<%= m[0] %>" class="<%= ativoDe(m) ? 'ativo' : '' %>"><%- I(m[2], 20) %><span><%= m[1] %><% if (m[4]) { %><small><%= m[4] %></small><% } %></span></a>
     <% } %>
   </nav>
 </header>
+<nav class="barra-baixo" aria-label="Atalhos">
+  <% for (const h of baixo[user.role] || []) { const m = lista.find(x => x[0] === h); %>
+    <a href="<%= m[0] %>" class="<%= ativoDe(m) ? 'ativo' : '' %>"><%- I(m[2], 22) %><span><%= m[1] %></span></a>
+  <% } %>
+  <details class="mais"><summary><%- I('menu', 22) %><span>Menu</span></summary>
+    <div class="mais-lista"><% for (const m of lista) { %><a href="<%= m[0] %>" class="<%= ativoDe(m) ? 'ativo' : '' %>"><%- I(m[2], 20) %><%= m[1] %></a><% } %><a href="/conta/senha"><%- I('config', 20) %>Trocar senha</a></div>
+  </details>
+</nav>
 <% } %>
-<main class="<%= user ? 'conteudo' : 'conteudo-solto' %>">
+<main class="<%= user ? 'conteudo' : (typeof cheio !== 'undefined' && cheio ? 'conteudo-cheio' : 'conteudo-solto') %>">
 <% if (typeof avisos !== 'undefined' && avisos.length) { %>
-<div class="avisos-fixos nao-imprimir">
+<div class="avisos-fixos nao-imprimir" id="avisos">
   <% for (const av of avisos) { %>
   <div class="aviso <%= av.aulas || av.fixa_id ? 'aviso-info' : 'aviso-erro' %>" role="alert">
     <div><strong>⚠ <%= av.titulo %></strong><br><% for (const linha of String(av.texto).split('\n')) { %><%= linha %><br><% } %><small>Aviso de <%= U.fmtData(av.criado_em.slice(0,10)) %></small></div>

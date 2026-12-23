@@ -1,5 +1,5 @@
 <%- include('../partials/topo', { titulo: 'Professores' }) %>
-<div class="cab"><h1>Professores</h1><a class="btn btn-pri" href="/adm/professores/novo">+ Cadastrar professor</a></div>
+<div class="cab"><div class="titulo-pg"><span class="ic-caixa"><%- I('professores', 26) %></span><div><h1>Professores</h1><small>Quem ensina na Lispector</small></div></div><a class="btn btn-pri" href="/adm/professores/novo">+ Cadastrar professor</a></div>
 <div class="cartao">
 <% if (!lista.length) { %><p class="vazio">Nenhum professor cadastrado.</p><% } else { %>
 <div class="tabela-wrap"><table>

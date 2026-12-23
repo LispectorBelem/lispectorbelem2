@@ -1,5 +1,5 @@
 <%- include('../partials/topo', { titulo: 'Meu perfil' }) %>
-<h1>Meu perfil</h1>
+<div class="cab"><div class="titulo-pg"><span class="ic-caixa"><%- I('usuario', 26) %></span><div><h1>Meu perfil</h1><small>Seus dados</small></div></div></div>
 <form method="post" action="/professor/perfil?_csrf=<%= csrf %>" enctype="multipart/form-data" class="cartao estreito" style="max-width:620px">
   <div class="perfil-topo"><img class="foto" src="/arquivos/foto/<%= p.user_id %>" alt="Foto"><div><strong><%= p.nome_completo %></strong><br><small>O nome completo é definido pela coordenação e aparece fixo nos relatórios.</small></div></div>
   <label>Nome completo<input value="<%= p.nome_completo %>" readonly></label>

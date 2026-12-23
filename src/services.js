@@ -429,7 +429,7 @@ async function extratoResponsavel(responsavelId, mes) {
     if (!r && a.rel_semanal_id && porId.has(a.rel_semanal_id)) {
       // Relatório semanal: o valor da semana aparece uma vez só (na primeira aula)
       if (semanaisUsados.has(a.rel_semanal_id)) return { data: a.data, hora_inicio: a.hora_inicio, hora_fim: a.hora_fim, aluno_nome: a.aluno_nome, disciplina: a.disciplina,
-        professor_nome: a.professor_nome, situacao: 'Aula dada – incluída no relatório semanal', valor: 0, pago: !!porId.get(a.rel_semanal_id).pago_responsavel, cobrada: false };
+        professor_nome: a.professor_nome, situacao: 'Aula dada – incluída no relatório semanal', valor: 0, pago: !!porId.get(a.rel_semanal_id).pago_responsavel, cobrada: false, rel_id: null };
       semanaisUsados.add(a.rel_semanal_id);
       r = porId.get(a.rel_semanal_id);
       situacao = `Aula dada – relatório semanal (CH da semana: ${U.fmtCH(r.ch_minutos)})`;
@@ -438,17 +438,32 @@ async function extratoResponsavel(responsavelId, mes) {
     if (cobradaAdm) situacao = 'Aula dada';
     const cobrada = (s.cobrada || cobradaAdm) && !!r;
     return { data: a.data, hora_inicio: a.hora_inicio, hora_fim: a.hora_fim, aluno_nome: a.aluno_nome, disciplina: a.disciplina,
-      professor_nome: a.professor_nome, situacao, valor: cobrada ? r.valor_responsavel : 0, pago: r ? !!r.pago_responsavel : false, cobrada };
+      professor_nome: a.professor_nome, situacao, valor: cobrada ? r.valor_responsavel : 0, pago: r ? !!r.pago_responsavel : false, cobrada, rel_id: cobrada ? r.id : null, ch: r ? r.ch_minutos : 0, vinculo_id: r ? r.vinculo_id : null };
   });
   // Relatórios lançados sem aula na agenda (antigos)
   for (const r of rels.filter(r => !r.aula_id && !r.cobra_aula_id && !semanaisUsados.has(r.id) && !aulas.some(a => a.rel_semanal_id === r.id))) {
     linhas.push({ data: r.data, hora_inicio: r.hora_inicio, hora_fim: r.hora_fim, aluno_nome: r.aluno_nome, disciplina: r.disciplina,
-      professor_nome: r.professor_nome, situacao: 'Aula dada', valor: r.valor_responsavel, pago: !!r.pago_responsavel, cobrada: true });
+      professor_nome: r.professor_nome, situacao: 'Aula dada', valor: r.valor_responsavel, pago: !!r.pago_responsavel, cobrada: true, rel_id: r.id, ch: r.ch_minutos, vinculo_id: r.vinculo_id });
   }
   linhas.sort((a, b) => (a.data + a.hora_inicio).localeCompare(b.data + b.hora_inicio));
   const cobrado = linhas.reduce((s, l) => s + l.valor, 0);
-  const pago = linhas.filter(l => l.pago).reduce((s, l) => s + l.valor, 0);
-  return { linhas, cobrado, pago, aberto: cobrado - pago };
+  const pagoMarcado = linhas.filter(l => l.pago).reduce((s, l) => s + l.valor, 0);
+  // Pagamentos registrados (parciais ou totais) do mês de referência
+  const pagamentos = await db.all('SELECT * FROM pagamentos_resp WHERE responsavel_id = ? AND mes = ? ORDER BY data, id', responsavelId, mes);
+  const recebido = pagamentos.reduce((s, p) => s + p.valor, 0);
+  const pago = Math.round((pagoMarcado + recebido) * 100) / 100;
+  const saldo = Math.round((cobrado - pago) * 100) / 100;
+  return { linhas, cobrado, pago, pagoMarcado, pagamentos, recebido, aberto: Math.max(0, saldo), credito: Math.max(0, -saldo) };
+}
+
+// Quanto cada responsável ainda deve (todas as aulas valendo, menos o que foi pago).
+// Usado nas listas para o valor "Em aberto" ser sempre o mesmo do extrato.
+const SQL_DEVENDO = `MAX(0, COALESCE((SELECT SUM(r.valor_responsavel) FROM relatorios r JOIN vinculos v ON v.id = r.vinculo_id JOIN alunos al ON al.id = v.aluno_id
+    WHERE al.responsavel_id = u.id AND r.situacao = 'enviado' AND r.fora_extrato = 0 AND r.pago_responsavel = 0), 0)
+  - COALESCE((SELECT SUM(p.valor) FROM pagamentos_resp p WHERE p.responsavel_id = u.id), 0))`;
+async function totalAReceber() {
+  const r = await db.get(`SELECT COALESCE(SUM(${SQL_DEVENDO}), 0) AS n FROM users u WHERE u.role = 'responsavel'`);
+  return Math.round(r.n * 100) / 100;
 }
 
 // Contracheque do professor (prestador de serviços) no mês.
@@ -511,4 +526,4 @@ async function sugerirRotulo(vinculoId, data) {
   return `Aula ${U.pad(n)} do mês ${mes.slice(5, 7)}`;
 }
 
-module.exports = { aulasAtrasadas, cobrarAtraso, relatorioValendo, checarHorario, aulasDoRelatorioSemanal, rotuloSemanal, itensSemanal, textoItens, lerItens, aulasDaSemanaSemRelatorio, salvarRelatorioSemanal, gradeDoDia, gradeAlunoParaProfessor, sugerirRotulo, listarAulas, obterAula, periodo, vinculosDoProfessor, salvarRelatorio, enviarRelatorio, prazoDaAula, prazosDasAulas, livresDaSemana, gerarAulasFixas, suspenderFixas, reativarFixas, confirmarFixas, listarFixas, cobrarFalta, extratoResponsavel, contracheque };
+module.exports = { SQL_DEVENDO, totalAReceber, aulasAtrasadas, cobrarAtraso, relatorioValendo, checarHorario, aulasDoRelatorioSemanal, rotuloSemanal, itensSemanal, textoItens, lerItens, aulasDaSemanaSemRelatorio, salvarRelatorioSemanal, gradeDoDia, gradeAlunoParaProfessor, sugerirRotulo, listarAulas, obterAula, periodo, vinculosDoProfessor, salvarRelatorio, enviarRelatorio, prazoDaAula, prazosDasAulas, livresDaSemana, gerarAulasFixas, suspenderFixas, reativarFixas, confirmarFixas, listarFixas, cobrarFalta, extratoResponsavel, contracheque };
